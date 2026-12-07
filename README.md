@@ -1,3 +1,33 @@
+# Blocklog TypeScript SDK — Run AI agents in production
+
+Integrate existing agents with Blocklog execution telemetry, controls and evidence workflows. The project is under active development; validate the backend contract and deployment readiness before consequential use.
+
+## First integration: record an agent event
+
+Install with `npm install @blocklog/sdk`. Set `BLOCKLOG_ENDPOINT` to your accessible deployment's API base URL and `BLOCKLOG_API_KEY` to an authorised workspace credential.
+
+```typescript
+import { BlocklogClient } from '@blocklog/sdk';
+
+const client = new BlocklogClient({
+  apiKey: process.env.BLOCKLOG_API_KEY!,
+  endpoint: process.env.BLOCKLOG_ENDPOINT!,
+});
+try {
+  const result = await client.recordEvent({
+    eventType: 'agent.execution.completed',
+    payload: { agent: 'support-assistant', status: 'completed' },
+  });
+  console.log(result);
+} finally {
+  await client.shutdown();
+}
+```
+
+This example records a reported event; it does not authorize an external action or independently prove that an external outcome occurred. The API calls below require a configured deployment. See [Blocklog documentation](https://github.com/blockloglabs/blocklog-docs) for integration context.
+
+---
+
 # Blocklog TypeScript SDK
 
 ## Offline receipt verification (Node.js)
