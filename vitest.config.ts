@@ -1,6 +1,10 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  // The production tsconfig excludes tests, so explicitly lower legacy decorators.
+  oxc: {
+    decorator: { legacy: true, emitDecoratorMetadata: true },
+  },
   test: {
     environment: 'node',
 
@@ -20,12 +24,6 @@ export default defineConfig({
       '**/node_modules/**',
       '**/dist/**',
       'tests/backend-compat/**',
-      'tests/context/context.test.ts',
-      'tests/crypto/crypto.test.ts',
-      'tests/decorators/decision.test.ts',
-      'tests/decorators/tool.test.ts',
-      'tests/pipeline/buffer.test.ts',
-      'tests/transport/transport.test.ts',
     ],
 
     coverage: {

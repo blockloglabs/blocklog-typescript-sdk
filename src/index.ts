@@ -21,12 +21,16 @@ export { traceTool, executeTool } from './decorators/tool';
 export { executeDecision, DecisionContext } from './decorators/decision';
 
 // Export API client classes for type annotations
+export type { SignedArtifact, ModelUsageInput, ModelUsage, RuntimeStatus, RuntimeCheckpoint, RuntimeDecision } from './api/executionGateway';
 export { VerifyClient } from './api/verify';
 export { ApprovalClient } from './api/approvals';
 export { DecisionsClient } from './api/decisions';
 export { IncidentsClient } from './api/incidents';
 export { ComplianceClient } from './api/compliance';
 export { ReplayClient } from './api/replay';
+export { ReceiptVerificationClient } from './api/receiptVerification';
+export type { PublicKey, TrustRoot, VerifyReceiptOptions } from './api/receiptVerification';
+export type { ReceiptVerificationResult } from './models/receipt';
 
 // Default export acts as the global singleton
 class BlocklogGlobal {

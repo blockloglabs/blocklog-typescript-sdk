@@ -28,6 +28,9 @@ export interface Team {
   custom_webhook_headers?: Record<string, string>;
   team_metadata?: Record<string, unknown>;
   current_user_is_owner?: boolean;
+  // Plan restriction fields
+  plan_restricted_at?: string | null;
+  plan_restricted_reason?: string | null;
 }
 
 export interface TeamMember {

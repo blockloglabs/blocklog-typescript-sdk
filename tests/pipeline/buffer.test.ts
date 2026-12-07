@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { EventBuffer } from '../src/batching/buffer';
+import { EventBuffer } from '../../src/batching/buffer';
 
 describe('EventBuffer', () => {
   it('should buffer events and flush when batch size is reached', () => {

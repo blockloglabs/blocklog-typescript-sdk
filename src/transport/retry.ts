@@ -1,3 +1,5 @@
+import { BlocklogAuthError } from '../errors';
+
 const delay = (ms: number) =>
   new Promise(resolve => setTimeout(resolve, ms));
 
@@ -15,7 +17,7 @@ export class RetryPolicy {
     const name = error?.name;
 
     // Never retry auth errors regardless of status
-    if (name === 'BlocklogAuthError' || name === 'AuthenticationError') {
+    if (error instanceof BlocklogAuthError || name === 'BlocklogAuthError' || name === 'AuthenticationError' || name === 'AuthorizationError') {
       return false;
     }
 

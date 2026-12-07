@@ -6,7 +6,7 @@ This guide covers installing and setting up the Blocklog TypeScript SDK.
 
 - Node.js 18+ or newer
 - npm or yarn package manager
-- A Blocklog API key (get one at [base_url](base_url))
+- A Blocklog API key (get one at [the workspace dashboard](https://app.blocklogsecurity.com))
 
 ## Installation
 

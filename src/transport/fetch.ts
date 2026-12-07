@@ -1,6 +1,6 @@
 import {
   AuthenticationError,
-  BlocklogTransportError,
+  BlocklogError,
   TransportError,
   mapHttpError,
 } from '../errors';
@@ -47,7 +47,7 @@ export class SyncTransport {
     timeout?: number;
     debug?: boolean;
   }) {
-    let base = (options.baseUrl || 'https://blocklogsecurity.com/api/v1').trim().replace(/\/$/, '');
+    let base = (options.baseUrl || 'https://blocklogsecurity.com/api/v1').trim().replace(/\/+$/, '');
     if (!/^https?:\/\//i.test(base)) {
       base = `http://${base}`;
     }
@@ -100,7 +100,7 @@ export class SyncTransport {
       }
       headers.Authorization = `Bearer ${token}`;
     }
-    const body = options?.json ? JSON.stringify(options.json) : undefined;
+    const body = options?.json === undefined ? undefined : JSON.stringify(options.json);
 
     for (const interceptor of this.requestInterceptors) {
       await interceptor({ method, path, url: url.toString(), headers, body });
@@ -135,14 +135,14 @@ export class SyncTransport {
       }
 
       return await response.json() as T;
-    } catch (error: any) {
-      if (error.name === 'AbortError') {
+    } catch (error: unknown) {
+      if (controller.signal.aborted) {
         throw new TransportError(`Request timed out after ${this.timeoutMs}ms`);
       }
-      if (error instanceof Error && !(error instanceof BlocklogTransportError)) {
+      if (error instanceof BlocklogError) {
         throw error;
       }
-      throw new TransportError(error?.message || 'Unknown transport error');
+      throw new TransportError(error instanceof Error ? error.message : 'Unknown transport error');
     } finally {
       clearTimeout(timeoutId);
     }

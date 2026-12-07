@@ -15,6 +15,7 @@
  * - POST /api/v1/execution/authorize
  * - POST /api/v1/execution/verify
  * - POST /api/v1/execution/consume
+ * - POST /api/v1/execution/executions/{executionId}/outcome
  * - GET  /api/v1/execution/policies
  * - POST /api/v1/execution/policies
  * - GET  /api/v1/execution/receipts/{receiptId}
@@ -24,7 +25,50 @@
 import { BlocklogClient } from '../client';
 import { RetryPolicy } from '../transport/retry';
 import { ReceiptVerificationClient } from './receiptVerification';
-import { SyncTransport } from '../transport/fetch';
+
+export interface RuntimeStatus {
+  state: 'active' | 'stop_requested' | 'cancelled' | 'finished';
+  code: string | null;
+  handoff_started: boolean;
+  steps: number;
+  retries: number;
+  reserved_tokens: number;
+  reserved_resource_units: number;
+  reserved_microusd: number;
+}
+
+export interface RuntimeCheckpoint {
+  operation_id: string;
+  tool: string;
+  destination?: string;
+  retry?: boolean;
+  reserve_tokens?: number;
+  reserve_resource_units?: number;
+  reserve_microusd?: number;
+}
+
+export interface RuntimeDecision extends RuntimeStatus {
+  allowed: boolean;
+  event_id: string | null;
+}
+
+export interface ModelUsageInput {
+  call_id: string;
+  occurred_at: string;
+  provider: string;
+  model: string;
+  input_tokens?: number | null;
+  output_tokens?: number | null;
+  cached_tokens?: number | null;
+  reasoning_tokens?: number | null;
+  actual_microusd?: number | null;
+}
+
+export interface ModelUsage extends ModelUsageInput {
+  id: string;
+  estimated_microusd: number | null;
+  price_id: string | null;
+}
 
 /**
  * Authorization outcome with risk scoring.
@@ -38,6 +82,7 @@ export interface AuthorizationOutcome {
   risk_score: number | null;
   risk_level: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL' | null;
   risk_factors: Record<string, any> | null;
+  approval_required?: boolean;
 }
 
 /**
@@ -47,8 +92,13 @@ export interface AuthorizeResponse {
   token: string | null;
   token_id: string | null;
   token_expires_at: string | null;
-  receipt_id: string;
-  receipt_signature: string;
+  receipt_id: string | null;
+  receipt_signature: string | null;
+  execution_id: string | null;
+  execution_status: string | null;
+  approval_id: string | null;
+  approval_challenge: string | null;
+  approval_expires_at: string | null;
   status: string;
   outcome: AuthorizationOutcome;
 }
@@ -59,7 +109,8 @@ export interface AuthorizeResponse {
 export interface VerifyResponse {
   authorized: boolean;
   token_id: string | null;
-  receipt_id: string;
+  receipt_id: string | null;
+  execution_id: string | null;
   status: string;
   reasons: string[];
   shadow_mode: boolean;
@@ -72,9 +123,22 @@ export interface VerifyResponse {
 export interface ConsumeResponse {
   consumed_at: string;
   token_consumed: boolean;
+  /** True when this request first consumed the execution token. */
+  newly_consumed?: boolean;
   execution_reference: string | null;
   token_id: string | null;
+  execution_id: string | null;
+  execution_status: string | null;
+  outcome_recorded: boolean;
   status: string;
+}
+
+export interface OutcomeResponse {
+  execution_id: string;
+  status: string;
+  completed_at: string | null;
+  receipt: Record<string, any> | null;
+  receipt_error: string | null;
 }
 
 /**
@@ -129,17 +193,32 @@ export interface ReceiptResponse {
  *   action_type: 'transfer',
  *   amount_minor: 500000,
  *   currency: 'USD',
- *   execution_reference: 'tx_123'
+ *   idempotency_key: 'order-123-v1',
+ *   subject_reference: 'customer:123'
  * });
  * console.log(result.outcome.risk_score);  // e.g., 45
  * console.log(result.outcome.risk_level);  // "MEDIUM"
  *
  * @example
- * // Verify and consume a token
+ * // Verify, consume, then record the external outcome
  * const verification = await client.executionGateway.verify({
- *   token: result.token!
+ *   token: result.token!,
+ *   processor: 'payment',
+ *   action_type: 'transfer',
+ *   amount_minor: 500000,
+ *   currency: 'USD',
+ *   idempotency_key: 'order-123-v1',
+ *   subject_reference: 'customer:123'
  * });
- * console.log(verification.authorized);  // true
+ * await client.executionGateway.consume({
+ *   token: result.token!,
+ *   processor: 'payment',
+ *   action_type: 'transfer'
+ * });
+ * const outcome = await client.executionGateway.recordOutcome(verification.execution_id!, {
+ *   status: 'SUCCEEDED',
+ *   output: { transaction_id: 'tx_123' }
+ * });
  *
  * @example
  * // Calculate risk for pre-screening
@@ -151,6 +230,12 @@ export interface ReceiptResponse {
  * });
  * console.log(`Risk: ${risk.risk_score} (${risk.risk_level})`);
  */
+export interface SignedArtifact {
+  canonical_payload: string;
+  public_key_hex: string;
+  signature_hex: string;
+}
+
 export class ExecutionGatewayClient {
   private readonly client: BlocklogClient;
   private readonly retry: RetryPolicy;
@@ -172,24 +257,19 @@ export class ExecutionGatewayClient {
   async authorize(params: {
     processor: string;
     action_type: string;
-    amount_minor?: number;
-    currency?: string;
+    amount_minor: number;
+    currency: string;
     destination?: string;
     trace_id?: string;
     session_id?: string;
     workflow_id?: string;
-    idempotency_key?: string;
-    subject_reference?: string;
+    idempotency_key: string;
+    subject_reference: string;
     transaction_reference?: string;
     context?: Record<string, any>;
     approval?: Record<string, any>;
   }): Promise<AuthorizeResponse> {
-    const response = await this.retry.run(async () =>
-      this.client.transport.request('POST', '/execution/authorize', {
-        json: params,
-      })
-    );
-    return response as AuthorizeResponse;
+    return this.client.transport.request('POST', '/execution/authorize', { json: params });
   }
 
   /**
@@ -198,23 +278,58 @@ export class ExecutionGatewayClient {
    * @param params - Verification parameters
    * @returns Verification response
    */
+  async createMonitoredExecution(params: {
+    execution_id: string;
+    agent_key?: string;
+    agent_id?: string;
+    agent_version?: string;
+    environment?: string;
+    action_type?: string;
+  }): Promise<{ execution_id: string; agent_id: string | null; status: string }> {
+    return this.client.transport.request('POST', '/executions/', { json: params });
+  }
+
+  async evaluations(executionId: string): Promise<Array<{ id: string; status: string; artifact: SignedArtifact | null }>> {
+    return this.client.transport.request('GET', `/executions/${encodeURIComponent(executionId)}/evaluations`);
+  }
+
+  async runtimeStatus(executionId: string): Promise<RuntimeStatus> {
+    return this.client.transport.request('GET', `/executions/${encodeURIComponent(executionId)}/runtime`);
+  }
+
+  /** Call this before starting the tool and act only on an allowed result. */
+  async runtimeCheckpoint(executionId: string, step: RuntimeCheckpoint): Promise<RuntimeDecision> {
+    return this.client.transport.request('POST', `/executions/${encodeURIComponent(executionId)}/runtime/checkpoints`, { json: step });
+  }
+
+  async requestStop(executionId: string, reason: string): Promise<RuntimeStatus> {
+    return this.client.transport.request('POST', `/executions/${encodeURIComponent(executionId)}/runtime/cancel`, { json: { reason } });
+  }
+
+  async recordModelUsage(executionId: string, params: ModelUsageInput): Promise<ModelUsage> {
+    return this.client.transport.request('POST', `/executions/${encodeURIComponent(executionId)}/usage`, { json: params });
+  }
+
   async verify(params: {
     token: string;
+    processor: string;
+    action_type: string;
+    amount_minor: number;
+    currency: string;
+    idempotency_key: string;
+    subject_reference: string;
+    destination?: string;
+    transaction_reference?: string;
+    execution_reference?: string;
     enforce?: boolean;
   }): Promise<VerifyResponse> {
-    const response = await this.retry.run(async () =>
-      this.client.transport.request('POST', '/execution/verify', {
-        json: params,
-      })
-    );
-    return response as VerifyResponse;
+    return this.client.transport.request('POST', '/execution/verify', { json: params });
   }
 
   /**
    * Consume an execution token - enforces one-time usage.
    *
-   * Tokens can only be consumed once. Subsequent consumption attempts
-   * return a 409 Conflict error.
+   * First consumption queues backend dispatch. Never repeat the provider action locally.
    *
    * @param params - Consumption parameters
    * @returns Consumption response
@@ -226,12 +341,30 @@ export class ExecutionGatewayClient {
     execution_reference?: string;
     transaction_reference?: string;
   }): Promise<ConsumeResponse> {
-    const response = await this.retry.run(async () =>
-      this.client.transport.request('POST', '/execution/consume', {
-        json: params,
-      })
+    return this.client.transport.request('POST', '/execution/consume', { json: params });
+  }
+
+  /**
+   * Record a tenant assertion for an eligible legacy execution.
+   * The worker owns gateway dispatch outcomes and their authenticated evidence.
+   */
+  async recordOutcome(
+    executionId: string,
+    params: {
+      status: 'SUCCEEDED' | 'FAILED' | 'INTERRUPTED' | 'OUTCOME_UNKNOWN' | 'CANCELLED';
+      output?: Record<string, any> | any[];
+      error?: Record<string, any> | any[] | string;
+      output_hash?: string;
+      outcome_source?: string;
+      evidence_refs?: string[];
+      issue_receipt?: boolean;
+    }
+  ): Promise<OutcomeResponse> {
+    return this.client.transport.request(
+      'POST',
+      `/execution/executions/${encodeURIComponent(executionId)}/outcome`,
+      { json: params }
     );
-    return response as ConsumeResponse;
   }
 
   /**
@@ -254,12 +387,7 @@ export class ExecutionGatewayClient {
     policy_violations?: number;
     amount_thresholds?: Record<string, number>;
   }): Promise<RiskResult> {
-    const response = await this.retry.run(async () =>
-      this.client.transport.request('POST', '/execution/simulations', {
-        json: params,
-      })
-    );
-    return response as RiskResult;
+    return this.client.transport.request('POST', '/execution/risk', { json: params });
   }
 
   /**
@@ -306,6 +434,26 @@ export class ExecutionGatewayClient {
       this.client.transport.request('GET', `/execution/receipts/${receiptId}`)
     );
     return response as ReceiptResponse;
+  }
+
+  /**
+   * Issue the single server-signed receipt for a terminal execution.
+   * The server derives it from persisted execution state; callers cannot
+   * submit their own receipt payload.
+   */
+  async issueAuthoritativeReceipt(executionId: string): Promise<Record<string, unknown>> {
+    return this.client.transport.request(
+      'POST',
+      `/receipts/executions/${encodeURIComponent(executionId)}/issue`,
+    ) as Promise<Record<string, unknown>>;
+  }
+
+  /** Download the exact evidence artifact used for offline verification. */
+  async exportAuthoritativeReceipt(receiptId: string): Promise<Record<string, unknown>> {
+    return this.client.transport.request(
+      'GET',
+      `/receipts/${encodeURIComponent(receiptId)}/export`,
+    ) as Promise<Record<string, unknown>>;
   }
 
   /**

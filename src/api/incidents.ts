@@ -65,6 +65,14 @@ export class IncidentsClient extends BaseClient {
     });
   }
 
+  public async timeline(id: string) {
+    return this.request('GET', `/incidents/${encodeURIComponent(id)}/timeline`);
+  }
+
+  public async evidence(id: string) {
+    return this.request('GET', `/incidents/${encodeURIComponent(id)}/evidence`);
+  }
+
   public async report(id: string) {
     return this.request('POST', `/incidents/${id}/report`, { json: {} });
   }

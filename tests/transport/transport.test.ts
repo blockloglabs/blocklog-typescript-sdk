@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { SyncTransport } from '../src/transport/fetch';
-import { RetryPolicy } from '../src/transport/retry';
+import { SyncTransport } from '../../src/transport/fetch';
+import { RetryPolicy } from '../../src/transport/retry';
 
 describe('Transport & Retry', () => {
   beforeEach(() => {
@@ -23,7 +23,7 @@ describe('Transport & Retry', () => {
     const res = await transport.request('POST', '/path', { json: { a: 1 }, params: { q: '1' } });
     
     expect(fetch).toHaveBeenCalledWith(
-      'http://test.com/path?q=1',
+      'http://test.com/api/v1/path?q=1',
       expect.objectContaining({
         method: 'POST',
         headers: {
@@ -46,10 +46,10 @@ describe('Transport & Retry', () => {
       text: async () => 'Unauthorized'
     } as any);
 
-    await expect(transport.request('GET', '/path')).rejects.toThrow('Authentication failed');
+    await expect(transport.request('GET', '/path')).rejects.toMatchObject({ name: 'AuthenticationError' });
   });
 
-  it('should throw BlocklogTransportError on 500', async () => {
+  it('preserves the typed server error on 500', async () => {
     const transport = new SyncTransport({ baseUrl: 'http://test.com', apiKey: 'abc' });
     
     vi.mocked(fetch).mockResolvedValueOnce({
@@ -58,7 +58,29 @@ describe('Transport & Retry', () => {
       text: async () => 'Server Error'
     } as any);
 
-    await expect(transport.request('GET', '/path')).rejects.toThrow('Server Error');
+    await expect(transport.request('GET', '/path')).rejects.toMatchObject({ name: 'ServerError', status: 500 });
+  });
+
+  it('does not retry forbidden or other permanent HTTP errors', async () => {
+    const transport = new SyncTransport({ baseUrl: 'https://example.com', apiKey: 'abc' });
+    const retry = new RetryPolicy({ maxRetries: 2, baseDelayMs: 1 });
+
+    for (const status of [403, 418]) {
+      const fetchMock = vi.mocked(fetch);
+      fetchMock.mockClear();
+      fetchMock.mockResolvedValue(new Response('Request rejected', { status }));
+      await expect(retry.run(() => transport.request('GET', '/path'))).rejects.toThrow('Request rejected');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('serializes falsy JSON request bodies', async () => {
+    const transport = new SyncTransport({ baseUrl: 'https://example.com', apiKey: 'abc' });
+    vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 204 }));
+
+    await transport.request('POST', '/path', { json: false });
+
+    expect(fetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: 'false' }));
   });
 
   it('should handle 204 No Content', async () => {

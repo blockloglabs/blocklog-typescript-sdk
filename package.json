@@ -61,10 +61,9 @@
     "changeset": "changeset",
     "version": "changeset version",
     "release": "changeset publish"
-  
   },
   "dependencies": {
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "peerDependencies": {
     "typescript": ">=5.0.0"
@@ -84,10 +83,10 @@
     "vitest": "^4.1.9"
   },
   "publishConfig": {
-  "access": "public"
+    "access": "public"
   },
   "funding": {
-  "type": "github",
-  "url": "https://github.com/sponsors/soumyasurana"
-}
+    "type": "github",
+    "url": "https://github.com/sponsors/soumyasurana"
+  }
 }

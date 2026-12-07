@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { canonicalize } from '../src/signing/canonical';
-import { hashSignHmac, hashSignEd25519 } from '../src/signing/crypto';
+import { canonicalize } from '../../src/signing/canonical';
+import { hashSignHmac, hashSignEd25519 } from '../../src/signing/crypto';
 import { generateKeyPairSync } from 'crypto';
 
 describe('Cryptography', () => {

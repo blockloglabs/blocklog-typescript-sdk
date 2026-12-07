@@ -1,0 +1,17 @@
+{
+  "public_key": "43046bfe4092b3e94994eada15dcc20d8aaa07b658fd3954eb8e0efb8bdca5de",
+  "receipt": {
+    "authorization": {"decision":"APPROVED","execution_token_id":"token_001","hitl_approval_id":null,"hitl_proof_hash":null,"request_fingerprint":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","token_jti":"jti_001"},
+    "commitments": {"action_commitment":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","decision_commitment":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","execution_commitment":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","input_commitment":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","outcome_commitment":"0000000000000000000000000000000000000000000000000000000000000000"},
+    "execution": {"action_fingerprint":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","action_type":"financial.payment.transfer","adapter_id":"financial.simulated.v1","completed_at":"2026-10-28T00:00:01Z","evidence_refs":["processor://simulated/tx_001"],"execution_id":"exec_cross_language_001","outcome_source":"adapter_verified","output_hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","started_at":"2026-10-28T00:00:00Z","status":"SUCCEEDED","target_resource":"acct_destination"},
+    "execution_id":"exec_cross_language_001",
+    "integrity":{"canonical_serialization_hash":"9779ed7d081b15481b20406d99d06681cd59efb98d8e13ddc6dba236a28620cf"},
+    "outcome":{"source":"adapter_verified","status":"succeeded"},
+    "policy":{"policy_hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","policy_id":"policy_001","policy_version":1},
+    "proofs":{"merkle_inclusion":{"location":"none","status":"optional"},"transparency_checkpoint":{"location":"none","status":"optional"},"witness_quorum":{"location":"none","status":"optional"}},
+    "realm":{"company_id":"tenant-cross-language"},
+    "receipt_id":"rcpt_cross_language_001",
+    "signing":{"algorithm":"ed25519","signature":"415c3402f7d0e054dc77e7f6e8991ea2631395851f5ea9cd169810fd3f16d34cf3df5040ba9af6d24e05ab73b5e24aa0631e973152d1f0508c354f236c44f00f","signer_key_id":"blocklog:execution:43046bfe4092b3e9"},
+    "version":"1.0"
+  }
+}

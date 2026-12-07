@@ -1,5 +1,32 @@
 # Blocklog TypeScript SDK
 
+## Offline receipt verification (Node.js)
+
+The SDK verifies authoritative receipt exports offline on **Node.js 18 or
+newer**. It uses Node's built-in Ed25519 implementation, validates the
+protocol's canonical SHA-256 hash, and checks RFC 6962 inclusion proofs against
+the root supplied with the receipt. Pass a trusted public key or key-ID map
+obtained independently of the receipt. Use the standalone verifier for signed
+transparency checkpoints, consistency proofs, witness acknowledgements, and
+counterparty attestations. A successful TypeScript result authenticates the
+signed receipt claims. Use separately authenticated evidence to verify an
+external outcome.
+
+```ts
+import { ReceiptVerificationClient } from '@blocklog/sdk';
+
+const verifier = new ReceiptVerificationClient();
+const result = await verifier.verifyReceipt(receiptJson, {
+  publicKey: process.env.BLOCKLOG_RECEIPT_PUBLIC_KEY!,
+});
+
+if (!result.successful) throw new Error(result.errors.join('; '));
+```
+
+Browser-only consumers must use the standalone verifier or supply an
+equivalent WebCrypto-based verifier; this Node-oriented package does not claim
+browser offline-verification support.
+
 Blocklog is execution, control, and verification infrastructure for autonomous
 AI agents. The SDK records backend-supported log events; execution and receipt
 capabilities remain subject to the backend API contract.
@@ -18,19 +45,17 @@ Event ingestion uses the existing `/api/v1/logs` endpoint and processor-created
 events carry a unique idempotency key for controlled retry. See
 [low-effort instrumentation](docs/low-effort-sdk.md).
 
-The official TypeScript SDK for Blocklog - production-grade observability and compliance for AI agents.
+The official TypeScript SDK for Blocklog — Trust Infrastructure for AI Agents: Verifiable Execution Evidence for Consequential AI Agent Actions.
 
 ## Features
 
-- **Agent Tracing**: Automatic instrumentation for AI agent workflows
-- **Decision Recording**: Track and audit AI decision-making processes
-- **Human-in-the-Loop**: Built-in approval workflows for critical decisions
-- **Incident Management**: Track and resolve AI incidents
-- **Compliance**: Automated compliance reporting and evidence export
-- **Replay & Debug**: Reconstruct and replay agent executions
+- **Verifiable Execution Evidence**: Capture consequential agent actions, export receipts, and independently verify them offline
+- **Cryptographic Verification**: Native Ed25519 signature verification, canonical JSON encoding, and RFC 6962 Merkle inclusion proofs
+- **Agent Tracing & Control**: Automatic instrumentation for consequential actions and AI agent workflows
+- **Human-in-the-Loop**: Built-in approval and authorization gates for critical agent decisions
+- **Tamper Evidence**: Mathematical evidence generation supporting SOC 2, ISO 27001, and regulatory audits
 - **Integrations**: Native support for LangChain, LangGraph, and OpenAI Agents
-- **Type-Safe**: Full TypeScript support with comprehensive types
-- **Production-Ready**: Built-in retry logic, queueing, and error handling
+- **Type-Safe & Resilient**: Full TypeScript types, exponential backoff retries, queueing, and error handling
 
 ## Installation
 

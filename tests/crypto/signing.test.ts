@@ -64,6 +64,11 @@ describe('Signing Tests', () => {
       
       expect(canonical1).toBe(canonical2);
     });
+
+    it('rejects non-finite values and NFC-normalization key collisions', () => {
+      expect(() => canonicalize({ value: Number.NaN })).toThrow('non-finite');
+      expect(() => canonicalize({ 'é': 1, 'e\u0301': 2 })).toThrow('duplicate keys');
+    });
   });
 
   describe('Hashing', () => {

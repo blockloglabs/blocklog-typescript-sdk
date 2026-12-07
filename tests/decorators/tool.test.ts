@@ -1,11 +1,15 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import blocklog from '../src/index';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import blocklog from '../../src/index';
 
 describe('Tool Tracking', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     blocklog.init({ apiKey: 'test' });
     vi.spyOn(blocklog.client!, 'enqueue').mockResolvedValue(null);
+  });
+
+  afterEach(async () => {
+    await blocklog.client!.shutdown();
   });
 
   it('should track tool execution', async () => {
@@ -21,8 +25,9 @@ describe('Tool Tracking', () => {
     expect(res).toBe('Results for apple');
 
     expect(blocklog.client!.enqueue).toHaveBeenCalledTimes(2);
-    expect(blocklog.client!.enqueue).toHaveBeenNthCalledWith(1, 'TOOL_START', expect.objectContaining({ tool_name: 'search_web', inputs: ['apple'] }));
-    expect(blocklog.client!.enqueue).toHaveBeenNthCalledWith(2, 'TOOL_COMPLETE', expect.objectContaining({ tool_name: 'search_web', outputs: 'Results for apple' }));
+    const metadata = expect.objectContaining({ trace_id: expect.any(String), span_id: expect.any(String) });
+    expect(blocklog.client!.enqueue).toHaveBeenNthCalledWith(1, 'TOOL_START', expect.objectContaining({ tool_name: 'search_web', inputs: ['apple'] }), metadata);
+    expect(blocklog.client!.enqueue).toHaveBeenNthCalledWith(2, 'TOOL_COMPLETE', expect.objectContaining({ tool_name: 'search_web', outputs: 'Results for apple' }), metadata);
   });
 
   it('should track tool errors', async () => {
@@ -37,7 +42,8 @@ describe('Tool Tracking', () => {
     await expect(tool.fail()).rejects.toThrow('Failure');
 
     expect(blocklog.client!.enqueue).toHaveBeenCalledTimes(2);
-    expect(blocklog.client!.enqueue).toHaveBeenNthCalledWith(1, 'TOOL_START', expect.any(Object));
-    expect(blocklog.client!.enqueue).toHaveBeenNthCalledWith(2, 'TOOL_ERROR', expect.objectContaining({ error_message: 'Failure' }));
+    const metadata = expect.objectContaining({ trace_id: expect.any(String), span_id: expect.any(String) });
+    expect(blocklog.client!.enqueue).toHaveBeenNthCalledWith(1, 'TOOL_START', expect.objectContaining({ tool_name: 'bad_tool' }), metadata);
+    expect(blocklog.client!.enqueue).toHaveBeenNthCalledWith(2, 'TOOL_ERROR', expect.objectContaining({ error_message: 'Failure' }), metadata);
   });
 });
