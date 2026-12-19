@@ -1,0 +1,79 @@
+{
+ "public_key": "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+ "receipt": {
+  "authorization": {
+   "decision": "APPROVED",
+   "execution_token_id": "token_001",
+   "hitl_approval_id": null,
+   "hitl_proof_hash": null,
+   "request_fingerprint": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "token_jti": "jti_001"
+  },
+  "commitments": {
+   "action_commitment": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "decision_commitment": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+   "execution_commitment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "input_commitment": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+   "outcome_commitment": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "execution": {
+   "action_fingerprint": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "action_type": "financial.payment.transfer",
+   "adapter_id": "financial.simulated.v1",
+   "completed_at": "2026-10-28T00:00:01Z",
+   "evidence_refs": [
+    "processor://simulated/tx_001"
+   ],
+   "execution_id": "exec_cross_language_001",
+   "outcome_source": "adapter_verified",
+   "output_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "started_at": "2026-10-28T00:00:00Z",
+   "status": "SUCCEEDED",
+   "target_resource": "acct_destination",
+   "metrics": {
+    "cost_usd": 1.0,
+    "drift": -0.0,
+    "epsilon": 1e-07,
+    "ceiling": 1e+20,
+    "risk_score": 0.75
+   }
+  },
+  "execution_id": "exec_cross_language_001",
+  "integrity": {
+   "canonical_serialization_hash": "afda62b0b1a13b6c3fcb433defd30bc5c32c88977c50b9547da3c2caa66ad2c1"
+  },
+  "outcome": {
+   "source": "adapter_verified",
+   "status": "succeeded"
+  },
+  "policy": {
+   "policy_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "policy_id": "policy_001",
+   "policy_version": 1
+  },
+  "proofs": {
+   "merkle_inclusion": {
+    "location": "none",
+    "status": "optional"
+   },
+   "transparency_checkpoint": {
+    "location": "none",
+    "status": "optional"
+   },
+   "witness_quorum": {
+    "location": "none",
+    "status": "optional"
+   }
+  },
+  "realm": {
+   "company_id": "tenant-cross-language"
+  },
+  "receipt_id": "rcpt_cross_language_float_001",
+  "signing": {
+   "algorithm": "ed25519",
+   "signer_key_id": "blocklog:execution:56475aa75463474c",
+   "signature": "8c81c0a660e9e7b056211cd5073127f8639275e3d63273dc0e4342cd88c1052829328c6a353d32d884fc54bca220aedf3b33695b0371acb1d8ad3781db173c03"
+  },
+  "version": "1.0"
+ }
+}

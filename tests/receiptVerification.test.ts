@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import { canonicalEncode, ReceiptVerificationClient } from '../src/api/receiptVerification';
+import { canonicalizeJson } from '../src/signing/canonical';
 
 const fixturePath = new URL('./fixtures/authoritative-receipt-v1.json', import.meta.url);
 
@@ -13,19 +14,12 @@ async function fixture() {
 describe('ReceiptVerificationClient', () => {
   it.runIf(Boolean(process.env.BLOCKLOG_CONFORMANCE_VECTORS))('checks workspace canonical vectors', async () => {
     const vectors = JSON.parse(await readFile(process.env.BLOCKLOG_CONFORMANCE_VECTORS!, 'utf8')) as
-      Array<{ id: string; json: string; expected: string | null; diagnostic?: boolean }>;
+      Array<{ id: string; json: string; expected: string | null }>;
     for (const vector of vectors) {
-      if (vector.id === 'malformed-json') {
-        expect(() => JSON.parse(vector.json)).toThrow(SyntaxError);
-        continue;
-      }
-      const input: unknown = JSON.parse(vector.json);
-      if (vector.diagnostic) {
-        console.info(vector.id, canonicalEncode(input));
-      } else if (vector.expected === null) {
-        expect(() => canonicalEncode(input), vector.id).toThrow('duplicate keys');
+      if (vector.expected === null) {
+        expect(() => canonicalizeJson(vector.json), vector.id).toThrow();
       } else {
-        expect(canonicalEncode(input), vector.id).toBe(vector.expected);
+        expect(canonicalizeJson(vector.json), vector.id).toBe(vector.expected);
       }
     }
   });

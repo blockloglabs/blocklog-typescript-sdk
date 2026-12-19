@@ -10,7 +10,7 @@ import { createHash, createPublicKey, verify as ed25519Verify } from 'node:crypt
 import { readFile } from 'node:fs/promises';
 
 import { ReceiptVerificationResult } from '../models/receipt';
-import { canonicalize as canonicalEncode } from '../signing/canonical';
+import { CanonicalNumber, canonicalize as canonicalEncode, parseCanonicalJson } from '../signing/canonical';
 
 export { canonicalEncode };
 
@@ -50,11 +50,22 @@ function result(successful: boolean, errors: string[] = [], warnings: string[] =
 }
 
 function isObject(value: unknown): value is JsonObject {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+  return typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof CanonicalNumber);
+}
+
+function cloneValue(value: unknown): unknown {
+  // structuredClone would strip the CanonicalNumber prototype and change canonical bytes.
+  if (value instanceof CanonicalNumber || value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map(cloneValue);
+  const copy: JsonObject = {};
+  for (const [key, item] of Object.entries(value)) {
+    Object.defineProperty(copy, key, { value: cloneValue(item), enumerable: true, writable: true, configurable: true });
+  }
+  return copy;
 }
 
 function cloneObject(value: JsonObject): JsonObject {
-  return structuredClone(value);
+  return cloneValue(value) as JsonObject;
 }
 
 function removeFields(value: JsonObject, fields: readonly string[]): JsonObject {
@@ -117,7 +128,7 @@ export class ReceiptVerificationClient {
   public async verifyReceipt(receiptJson: string, options: VerifyReceiptOptions = {}): Promise<ReceiptVerificationResult> {
     let receipt: JsonObject;
     try {
-      const parsed: unknown = JSON.parse(receiptJson);
+      const parsed: unknown = parseCanonicalJson(receiptJson);
       if (!isObject(parsed)) throw new Error('Receipt JSON must contain an object');
       receipt = parsed;
       if (Object.hasOwn(parsed, 'bundle_version') || Object.hasOwn(parsed, 'receipt')) {

@@ -30,6 +30,7 @@ export { ComplianceClient } from './api/compliance';
 export { ReplayClient } from './api/replay';
 export { ReceiptVerificationClient } from './api/receiptVerification';
 export type { PublicKey, TrustRoot, VerifyReceiptOptions } from './api/receiptVerification';
+export { CanonicalNumber, canonicalize, canonicalizeJson, parseCanonicalJson, pythonFloatRepr } from './signing/canonical';
 export type { ReceiptVerificationResult } from './models/receipt';
 
 // Default export acts as the global singleton
