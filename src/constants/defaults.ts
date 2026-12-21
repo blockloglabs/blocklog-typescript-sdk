@@ -1,5 +1,5 @@
 
-export const DEFAULT_ENDPOINT = 'https://blocklogsecurity.com/api/v1';
+export const DEFAULT_ENDPOINT = 'https://api.blocklogsecurity.com/api/v1';
 export const DEFAULT_BATCH_SIZE = 100;
 export const DEFAULT_FLUSH_INTERVAL = 5000; // 5s
 export const DEFAULT_TIMEOUT = 10000; // 10s

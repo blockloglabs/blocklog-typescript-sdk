@@ -47,7 +47,7 @@ export class SyncTransport {
     timeout?: number;
     debug?: boolean;
   }) {
-    let base = (options.baseUrl || 'https://blocklogsecurity.com/api/v1').trim().replace(/\/+$/, '');
+    let base = (options.baseUrl || 'https://api.blocklogsecurity.com/api/v1').trim().replace(/\/+$/, '');
     if (!/^https?:\/\//i.test(base)) {
       base = `http://${base}`;
     }
