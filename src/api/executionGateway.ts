@@ -26,6 +26,23 @@ import { BlocklogClient } from '../client';
 import { RetryPolicy } from '../transport/retry';
 import { ReceiptVerificationClient } from './receiptVerification';
 
+const reconciliationStates = ['not_required', 'pending', 'looking_up', 'manual_review', 'resolved'] as const;
+
+export interface ExecutionReconciliation {
+  execution_id: string;
+  execution_status: string;
+  dispatch_state: string;
+  reconciliation_state: typeof reconciliationStates[number];
+  attempts: number;
+  max_attempts: number;
+  next_attempt_at: string | null;
+  reconciled_at: string | null;
+  dispatch_error: string | null;
+  reconciliation_error: string | null;
+  provider_handoff_started: boolean;
+  provider_reference_available: boolean;
+}
+
 export interface RuntimeStatus {
   state: 'active' | 'stop_requested' | 'cancelled' | 'finished';
   code: string | null;
@@ -200,7 +217,7 @@ export interface ReceiptResponse {
  * console.log(result.outcome.risk_level);  // "MEDIUM"
  *
  * @example
- * // Verify, consume, then record the external outcome
+ * // Verify and consume to queue dispatch
  * const verification = await client.executionGateway.verify({
  *   token: result.token!,
  *   processor: 'payment',
@@ -215,10 +232,8 @@ export interface ReceiptResponse {
  *   processor: 'payment',
  *   action_type: 'transfer'
  * });
- * const outcome = await client.executionGateway.recordOutcome(verification.execution_id!, {
- *   status: 'SUCCEEDED',
- *   output: { transaction_id: 'tx_123' }
- * });
+ * // An owner/admin client can inspect the worker's progress separately.
+ * const progress = await operatorClient.executionGateway.reconciliation(verification.execution_id!);
  *
  * @example
  * // Calculate risk for pre-screening
@@ -294,6 +309,24 @@ export class ExecutionGatewayClient {
 
   async evaluations(executionId: string): Promise<Array<{ id: string; status: string; artifact: SignedArtifact | null }>> {
     return this.client.transport.request('GET', `/executions/${encodeURIComponent(executionId)}/evaluations`);
+  }
+
+  /** Read-only operator lookup. Resolution can include failure or interruption. */
+  async reconciliation(executionId: string): Promise<ExecutionReconciliation> {
+    const result = await this.client.transport.request<ExecutionReconciliation>(
+      'GET', `/executions/${encodeURIComponent(executionId)}/reconciliation`,
+    );
+    if (!executionId || result?.execution_id !== executionId ||
+        !reconciliationStates.includes(result.reconciliation_state) ||
+        typeof result.execution_status !== 'string' || typeof result.dispatch_state !== 'string' ||
+        !Number.isSafeInteger(result.attempts) || !Number.isSafeInteger(result.max_attempts) ||
+        typeof result.provider_handoff_started !== 'boolean' ||
+        typeof result.provider_reference_available !== 'boolean' ||
+        ![result.next_attempt_at, result.reconciled_at, result.dispatch_error, result.reconciliation_error]
+          .every(value => value === null || typeof value === 'string')) {
+      throw new Error('Invalid reconciliation response');
+    }
+    return result;
   }
 
   async runtimeStatus(executionId: string): Promise<RuntimeStatus> {

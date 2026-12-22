@@ -7,6 +7,9 @@ import { ReplayClient } from './api/replay';
 import { TeamsClient } from './api/teams';
 import { AuthClient } from './api/auth';
 import { VerifyClient } from './api/verify';
+import { ContextraClient } from './api/contextra';
+import { OperationsClient } from './api/operations';
+import { ModelGatewayClient } from './api/modelGateway';
 import { ExecutionGatewayClient } from './api/executionGateway';
 import { ReceiptVerificationClient } from './api/receiptVerification';
 import { EventBuffer } from './batching/buffer';
@@ -62,6 +65,9 @@ export class BlocklogClient {
   readonly auth: AuthClient;
   readonly verify: VerifyClient;
   readonly trust: ReceiptVerificationClient;
+  readonly contextra: ContextraClient;
+  readonly operations: OperationsClient;
+  readonly models: ModelGatewayClient;
   readonly executionGateway: ExecutionGatewayClient;
 
   readonly forensics: ReplayClient;
@@ -109,6 +115,9 @@ export class BlocklogClient {
     this.auth = new AuthClient(this);
     this.verify = new VerifyClient(this);
     this.trust = new ReceiptVerificationClient();
+    this.contextra = new ContextraClient(this);
+    this.operations = new OperationsClient(this);
+    this.models = new ModelGatewayClient(this);
     this.executionGateway = new ExecutionGatewayClient(this);
 
     this.forensics = this.replay;

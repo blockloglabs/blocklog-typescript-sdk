@@ -21,7 +21,9 @@ export { traceTool, executeTool } from './decorators/tool';
 export { executeDecision, DecisionContext } from './decorators/decision';
 
 // Export API client classes for type annotations
-export type { SignedArtifact, ModelUsageInput, ModelUsage, RuntimeStatus, RuntimeCheckpoint, RuntimeDecision } from './api/executionGateway';
+export type { ExecutionReconciliation, SignedArtifact, ModelUsageInput, ModelUsage, RuntimeStatus, RuntimeCheckpoint, RuntimeDecision } from './api/executionGateway';
+export * from './api/contextra';
+export * from './api/modelGateway';
 export { VerifyClient } from './api/verify';
 export { ApprovalClient } from './api/approvals';
 export { DecisionsClient } from './api/decisions';
@@ -54,3 +56,7 @@ class BlocklogGlobal {
 
 const blocklog = new BlocklogGlobal();
 export default blocklog;
+
+export * from './api/managed';
+export * from './api/mesh';
+export * from './api/operations';

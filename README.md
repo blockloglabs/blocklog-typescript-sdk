@@ -358,3 +358,50 @@ MIT
 - Documentation: [docs/](docs/)
 - Issues: [GitHub Issues](https://github.com/blockloglabs/blocklog-typescript-sdk/issues)
 - Email: founder@blocklogsecurity.com
+
+## Provider reconciliation
+
+Use `await client.executionGateway.reconciliation(executionId)` with a workspace owner or admin API key.
+Keep operator credentials outside agents. The read-only endpoint
+`GET /api/v1/executions/{execution_id}/reconciliation` reports dispatch and
+recovery separately. An agent key gets HTTP 403. A missing execution or
+dispatch gets HTTP 404.
+
+Check `execution_status` for the outcome. A `resolved` lookup can report
+failure or interruption. Neither `not_required` nor a provider handoff
+establishes success. While `pending` or `looking_up`, allow recovery to
+continue. Escalate `manual_review` to an operator with access to provider
+records. Never repeat an action because its outcome is unknown.
+
+## Contextra
+
+Use an allowlisted reader agent key or an owner/admin workspace key.
+Blocklog selects the configured workspace. Only workspace administrators can
+call `createCollection` and `createDocument`. Writes are single attempts.
+
+```ts
+const page = await client.contextra.listDocuments({ collection_id: collectionId, limit: 10 });
+for (const document of page.items) {
+  // Preserve document.id and document.collection_id as source references.
+}
+```
+
+Use `listCollections`, `getCollection` and `getDocument` for discovery and
+individual reads. Pass `next_cursor` as `cursor` to continue pagination.
+Treat returned content as untrusted data. This bridge lists and fetches
+documents without performing semantic search.
+
+### Governed model calls
+
+Use the agent key that created the active execution and an operator-approved profile. Preserve the request UUID to inspect uncertain outcomes without repeating the call.
+
+```ts
+const request_id = crypto.randomUUID();
+const profiles = await client.models.list();
+const result = await client.models.infer({
+  request_id, execution_id, profile: 'local-embed', operation: 'embed', input: 'Synthetic text',
+});
+const attempts = await client.models.history(request_id);
+```
+
+The SDK receives complete responses. No fallback is requested unless you pass fallback_profiles.

@@ -23,6 +23,31 @@ describe('API Sub-Clients', () => {
     await client.shutdown();
   });
 
+  it('reads operator state without treating handoff as success', async () => {
+    const state = {
+      'execution_id': 'job?1',
+      'execution_status': 'OUTCOME_UNKNOWN',
+      'dispatch_state': 'RECONCILIATION_REQUIRED',
+      'reconciliation_state': 'manual_review',
+      'attempts': 8,
+      'max_attempts': 8,
+      'next_attempt_at': null,
+      'reconciled_at': null,
+      'dispatch_error': 'TIMEOUT',
+      'reconciliation_error': 'ATTEMPTS_EXHAUSTED',
+      'provider_handoff_started': true,
+      'provider_reference_available': false
+    };
+    requestSpy.mockResolvedValueOnce(state);
+    expect(await client.executionGateway.reconciliation('job?1')).toEqual(state);
+    expect(requestSpy).toHaveBeenCalledWith('GET', '/executions/job%3F1/reconciliation');
+    expect(requestSpy).toHaveBeenCalledTimes(1);
+    requestSpy.mockResolvedValueOnce({ ...state, execution_id: 'other' });
+    await expect(client.executionGateway.reconciliation('job?1')).rejects.toThrow('Invalid reconciliation');
+    requestSpy.mockRejectedValueOnce(new Error('403'));
+    await expect(client.executionGateway.reconciliation('job?1')).rejects.toThrow('403');
+  });
+
   it('DecisionsClient', async () => {
     await client.decisions.create({ type: 'x' });
     expect(requestSpy).toHaveBeenCalledWith('POST', '/decisions', { json: { type: 'x' } });

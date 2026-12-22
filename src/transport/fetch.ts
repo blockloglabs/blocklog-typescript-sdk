@@ -11,6 +11,8 @@ export interface RequestOptions {
   headers?: Record<string, string>;
   skipAuth?: boolean;
   tokenOverride?: string;
+  /** Do not forward private payloads on redirects or include them in errors. */
+  sensitive?: boolean;
 }
 
 export type RequestInterceptor = (
@@ -117,6 +119,7 @@ export class SyncTransport {
         method,
         headers,
         body,
+        ...(options?.sensitive ? { redirect: 'error' as const } : {}),
         signal: controller.signal as any,
       });
 
@@ -125,7 +128,7 @@ export class SyncTransport {
       }
 
       if (!response.ok) {
-        const text = await response.text();
+        const text = options?.sensitive ? '' : await response.text();
         const message = text || `HTTP Error ${response.status}`;
         throw mapHttpError(response.status, message, text);
       }
@@ -142,6 +145,7 @@ export class SyncTransport {
       if (error instanceof BlocklogError) {
         throw error;
       }
+      if (options?.sensitive) throw new TransportError('Private request failed');
       throw new TransportError(error instanceof Error ? error.message : 'Unknown transport error');
     } finally {
       clearTimeout(timeoutId);
