@@ -1,3 +1,4 @@
+import { SDK_VERSION } from '../version';
 import {
   AuthenticationError,
   BlocklogError,
@@ -92,7 +93,7 @@ export class SyncTransport {
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
-      'User-Agent': 'blocklog-typescript/1.0.0',
+      'User-Agent': `blocklog-typescript/${SDK_VERSION}`,
       ...(options?.headers ?? {}),
     };
     const token = options?.tokenOverride ?? this.credential;

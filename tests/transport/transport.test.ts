@@ -29,7 +29,7 @@ describe('Transport & Retry', () => {
         headers: {
           'Authorization': 'Bearer abc',
           'Content-Type': 'application/json',
-          'User-Agent': 'blocklog-typescript/1.0.0',
+          'User-Agent': 'blocklog-typescript/1.1.0',
         },
         body: '{"a":1}'
       })
