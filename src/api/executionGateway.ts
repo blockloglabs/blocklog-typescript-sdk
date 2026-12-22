@@ -268,6 +268,9 @@ export class ExecutionGatewayClient {
     transaction_reference?: string;
     context?: Record<string, any>;
     approval?: Record<string, any>;
+    /** Resumes an action after a reviewer approves it: the approval_id from the earlier
+     * authorization, sent with the same action fields and idempotency key. */
+    approval_id?: string;
   }): Promise<AuthorizeResponse> {
     return this.client.transport.request('POST', '/execution/authorize', { json: params });
   }
