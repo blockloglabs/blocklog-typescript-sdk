@@ -81,7 +81,7 @@ async function advancedDecisionWorkflow() {
   console.log('\n=== Advanced Decision Workflow ===');
   
   // Create a decision via API client
-  const decision = await client.decisions.create({
+  const decision: any = await client.decisions.create({
     type: 'risk_assessment',
     input: { risk_level: 'high', asset_class: 'equities' },
     output: { approved: false, reason: 'High risk' },
@@ -93,11 +93,6 @@ async function advancedDecisionWorkflow() {
   // Get the decision
   const retrieved = await client.decisions.get(decision.id);
   console.log('Retrieved decision:', retrieved);
-  
-  // Update the decision
-  await client.decisions.update(decision.id, {
-    output: { approved: true, reason: 'Approved after review' }
-  });
   
   // Verify the decision
   const verification = await client.decisions.verify(decision.id);

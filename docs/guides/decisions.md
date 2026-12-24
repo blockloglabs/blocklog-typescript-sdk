@@ -51,9 +51,6 @@ const decisions = await client.decisions.list({ limit: 10, type: 'approval' });
 // Search decisions
 const results = await client.decisions.search({ query: 'AAPL' });
 
-// Update a decision
-await client.decisions.update('decision-123', { status: 'approved' });
-
 // Verify a decision
 const verification = await client.decisions.verify('decision-123');
 ```
@@ -117,44 +114,11 @@ await client.event('DECISION', {
 });
 ```
 
-## Decision Approval Integration
+## Decisions That Need Approval
 
-Integrate decisions with approval workflows:
-
-```typescript
-async function makeDecisionWithApproval(input: any) {
-  // Record initial decision
-  const decisionId = `decision-${Date.now()}`;
-  
-  await client.event('DECISION', {
-    decision_type: 'high_value_trade',
-    decision_id: decisionId,
-    input: input,
-    output: { status: 'pending_approval' },
-    metadata: { requires_approval: true }
-  });
-
-  // Request approval
-  const approval = await client.approvals.create({
-    decisionId: decisionId,
-    reason: 'High value trade requires approval'
-  });
-
-  // Wait for approval
-  const status = await client.approvals.status(approval.id);
-  
-  if (status.status === 'approved') {
-    // Update decision with approval
-    await client.decisions.update(decisionId, {
-      output: { approved: true, approved_by: status.approver }
-    });
-  } else {
-    await client.decisions.update(decisionId, {
-      output: { approved: false, reason: status.reason }
-    });
-  }
-}
-```
+Recorded decisions are evidence and cannot be changed. When a policy requires a person
+to approve an action, record the outcome as a new decision after the reviewer decides.
+See the [Approvals Guide](approvals.md).
 
 ## Decision History
 

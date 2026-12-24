@@ -239,7 +239,6 @@ client.decisions.create(data: Record<string, any>): Promise<any>
 client.decisions.get(id: string): Promise<any>
 client.decisions.list(params?: Record<string, any>): Promise<any>
 client.decisions.search(query: Record<string, any>): Promise<any>
-client.decisions.update(id: string, data: Record<string, any>): Promise<any>
 client.decisions.verify(id: string): Promise<any>
 ```
 
@@ -258,12 +257,16 @@ client.traces.getTimeline(id: string): Promise<any>
 Manages approval workflows.
 
 ```typescript
-client.approvals.create(data: Record<string, any>): Promise<any>
-client.approvals.approve(id: string, reason?: string): Promise<any>
+client.approvals.create(data: ApprovalRequestOptions): Promise<any>
+client.approvals.escalate(data: EscalateOptions): Promise<any>
+client.approvals.auditTrail(): Promise<any>
+client.approvals.approve(id: string, options: { auth_response: Record<string, any> }): Promise<any>
 client.approvals.reject(id: string, reason?: string): Promise<any>
 client.approvals.status(id: string): Promise<any>
 client.approvals.list(params?: Record<string, any>): Promise<any>
 ```
+
+See the [Approvals Guide](guides/approvals.md) for who can call each method.
 
 ### IncidentsClient
 
@@ -299,8 +302,7 @@ Manages replay operations.
 
 ```typescript
 client.replay.reconstruct(traceId: string, options?: Record<string, any>): Promise<any>
-client.replay.verify(id: string): Promise<any>
-client.replay.replay(id: string, options?: Record<string, any>): Promise<any>
+client.replay.divergence(id: string): Promise<any>
 client.replay.get(id: string): Promise<any>
 client.replay.list(params?: Record<string, any>): Promise<any>
 client.replay.compare(idA: string, idB: string): Promise<any>

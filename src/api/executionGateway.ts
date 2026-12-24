@@ -544,7 +544,7 @@ export class ExecutionGatewayClient {
     if (processor) params.processor = processor;
 
     const response = await this.retry.run(async () =>
-      this.client.transport.request('GET', '/execution/receipts', {
+      this.client.transport.request('GET', '/receipts/', {
         params,
       })
     );

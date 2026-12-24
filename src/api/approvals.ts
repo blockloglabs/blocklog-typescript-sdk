@@ -1,6 +1,9 @@
 import { BaseClient } from './base';
 
 export interface ApprovalRequestOptions {
+  /** UUID of the execution waiting for approval. The API requires it. */
+  executionId?: string;
+  execution_id?: string;
   decisionId?: string;
   decision_id?: string;
   logId?: string;
@@ -22,6 +25,8 @@ export class ApprovalClient extends BaseClient {
     const payload: Record<string, any> = {
       reason: data.reason,
     };
+    const executionId = data.execution_id || data.executionId;
+    if (executionId) payload.execution_id = executionId;
     const decisionId = data.decision_id || data.decisionId;
     if (decisionId) payload.decision_id = decisionId;
     const logId = data.log_id || data.logId;
@@ -92,8 +97,12 @@ export class ApprovalClient extends BaseClient {
     return this.request('GET', '/hitl/audit-trail');
   }
 
+  /**
+   * Read an approval request. `status` is `PENDING` until a reviewer decides, then
+   * `APPROVED` or `REJECTED`. The API requires a workspace member's user session.
+   */
   public async status(id: string) {
-    return this.request('GET', `/hitl/${id}/status`);
+    return this.request('GET', `/hitl/approvals/${encodeURIComponent(id)}`);
   }
 
   public async list(params?: Record<string, any>) {

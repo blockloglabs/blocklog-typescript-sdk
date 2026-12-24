@@ -85,6 +85,14 @@ describe('API Sub-Clients', () => {
       json: { decision_id: '1', reason: 'r' },
     });
 
+    await client.executionGateway.listReceipts();
+    expect(requestSpy).toHaveBeenCalledWith('GET', '/receipts/', expect.anything());
+
+    await client.approvals.create({ executionId: 'e', reason: 'r' });
+    expect(requestSpy).toHaveBeenCalledWith('POST', '/hitl/request', {
+      json: { execution_id: 'e', reason: 'r' },
+    });
+
     await client.approvals.approve('1', 'r');
     expect(requestSpy).toHaveBeenCalledWith('POST', '/hitl/approve', {
       json: { approval_id: '1', auth_response: { status: 'approved', reason: 'r' } },
@@ -96,7 +104,7 @@ describe('API Sub-Clients', () => {
     });
 
     await client.approvals.status('1');
-    expect(requestSpy).toHaveBeenCalledWith('GET', '/hitl/1/status');
+    expect(requestSpy).toHaveBeenCalledWith('GET', '/hitl/approvals/1');
 
     await client.approvals.list({ limit: 10 });
     expect(requestSpy).toHaveBeenCalledWith('GET', '/hitl/audit-trail', { params: { limit: 10 } });

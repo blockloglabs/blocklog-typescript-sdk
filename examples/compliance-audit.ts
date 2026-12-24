@@ -11,7 +11,7 @@ async function createComplianceAudit(startDate: string, endDate: string, regulat
   console.log(`Creating compliance audit from ${startDate} to ${endDate}`);
   console.log('Regulations:', regulations);
   
-  const audit = await client.compliance.audit({
+  const audit: any = await client.compliance.audit({
     start_date: startDate,
     end_date: endDate,
     regulations: regulations,

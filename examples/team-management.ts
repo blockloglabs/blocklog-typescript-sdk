@@ -7,6 +7,7 @@ import {
 
 async function main() {
   const sdk = new BlocklogSDK({
+    apiKey: process.env.BLOCKLOG_API_KEY ?? 'not-used-for-login',
     endpoint: process.env.BLOCKLOG_ENDPOINT ?? 'http://127.0.0.1:8000/api/v1',
     timeout: 10_000,
     debug: true,

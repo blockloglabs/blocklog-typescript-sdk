@@ -11,7 +11,7 @@ async function createIncident(title: string, severity: string, description: stri
   console.log(`Creating incident: ${title}`);
   console.log('Severity:', severity);
   
-  const incident = await client.incidents.create({
+  const incident: any = await client.incidents.create({
     title: title,
     severity: severity,
     description: description,
@@ -121,7 +121,7 @@ async function listIncidents(severity?: string): Promise<any> {
     params.severity = severity;
   }
   
-  const incidents = await client.incidents.list(params);
+  const incidents: any = await client.incidents.list(params);
   console.log(`Found ${incidents.length} incidents`);
   
   return incidents;

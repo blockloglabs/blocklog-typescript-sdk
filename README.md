@@ -301,10 +301,9 @@ await client.traces.list({ limit: 10 });
 await client.traces.getTimeline('trace-id');
 
 // Approvals
-await client.approvals.create({ decisionId: '123', reason: 'Needs review' });
-await client.approvals.approve('approval-id', 'Approved');
-await client.approvals.reject('approval-id', 'Rejected');
-await client.approvals.status('approval-id');
+// A workspace owner or admin approves in the dashboard with a passkey.
+await client.approvals.create({ executionId: 'execution-uuid', reason: 'Needs review' });
+await client.approvals.auditTrail();
 
 // Incidents
 await client.incidents.create({ title: 'Critical error' });
@@ -318,8 +317,8 @@ await client.compliance.export({ format: 'pdf' });
 
 // Replay
 await client.replay.reconstruct('trace-id');
-await client.replay.verify('replay-id');
-await client.replay.replay('replay-id', { speed: 2 });
+await client.replay.rootCause('replay-id');
+await client.replay.divergence('replay-id');
 
 // Teams
 await client.teams.list();

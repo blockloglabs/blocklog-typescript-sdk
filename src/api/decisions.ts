@@ -17,6 +17,10 @@ export class DecisionsClient extends BaseClient {
     return this.list(query);
   }
 
+  /**
+   * @deprecated Recorded decisions are immutable and the API has no update route, so
+   * this call always fails. Record a new decision instead.
+   */
   public async update(id: string, data: Record<string, any>) {
     return this.request('PUT', `/decisions/${id}`, { json: data });
   }

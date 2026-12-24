@@ -85,10 +85,18 @@ export class ReplayClient extends BaseClient {
     return this.create({ traceId, ...options });
   }
 
+  /**
+   * @deprecated The API has no replay verification route, so this call always fails.
+   * Use `decisions.verify` or `divergence`.
+   */
   public async verify(id: string) {
     return this.request('GET', `/forensics/replays/${id}/verify`);
   }
 
+  /**
+   * @deprecated The API does not re-execute replays, so this call always fails.
+   * Use `counterfactual` to evaluate changed inputs.
+   */
   public async replay(id: string, options?: Record<string, any>) {
     return this.request('POST', `/forensics/replays/${id}/execute`, {
       json: options || {},
