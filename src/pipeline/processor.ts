@@ -8,7 +8,8 @@ import { hashSignHmac, hashSignEd25519 } from '../signing/crypto';
 import { EventEmitter } from './emitter';
 import { IngestResponse } from '../models/responses';
 import { RetryPolicy } from '../transport/retry';
-import { createHash } from 'crypto';
+import { randomUUID } from 'crypto';
+import { BlocklogDeliveryError, BlocklogQueueFullError } from '../errors';
 
 export class EventProcessor {
   private config: ResolvedConfig;
@@ -19,7 +20,7 @@ export class EventProcessor {
   private hooks: ((payload: Record<string, any>) => Record<string, any>)[] = [];
   public emitter: EventEmitter;
   private flushTimer: NodeJS.Timeout | null = null;
-  private flushing: boolean = false;
+  private inFlight: Promise<IngestResponse> | null = null;
   private retryPolicy: RetryPolicy;
 
   constructor(
@@ -89,20 +90,31 @@ export class EventProcessor {
       }
     }
 
+    // Queued events are removed by idempotency key once acknowledged, and the
+    // backend deduplicates on it, so a hook may not drop it.
+    if (!processedPayload.idempotency_key) {
+      processedPayload.idempotency_key = envelope.idempotency_key;
+    }
+
     await this.emitter.emit('event:processed', processedPayload);
 
     if (options?.immediate) {
       return this.sendImmediate(processedPayload);
     }
 
-  await this.memoryQueue.enqueue(processedPayload);
-  if (this.config.persistenceEnabled) {
-    await this.persistentQueue.enqueue(processedPayload);
-  }
+    if (this.memoryQueue.length >= this.config.maxQueueSize) {
+      throw new BlocklogQueueFullError(this.config.maxQueueSize);
+    }
+    await this.memoryQueue.enqueue(processedPayload);
+    if (this.config.persistenceEnabled) {
+      await this.persistentQueue.enqueue(processedPayload);
+    }
 
-  if (!options?.noAutoFlush && this.memoryQueue.length >= this.config.batchSize) {
-    await this.flush();
-  }
+    if (!options?.noAutoFlush && this.memoryQueue.length >= this.config.batchSize) {
+      // A failed delivery keeps the events queued for the next flush; it is not
+      // an error of this enqueue call.
+      await this.flush().catch(error => this.emitter.emit('flush:error', error));
+    }
 
     return null;
   }
@@ -131,14 +143,16 @@ export class EventProcessor {
       agent_metadata: options?.agent_metadata || {},
     };
 
-    envelope.idempotency_key = options?.idempotency_key ?? this.generateIdempotencyKey(envelope);
+    envelope.idempotency_key = options?.idempotency_key ?? this.generateIdempotencyKey();
 
     return envelope;
   }
 
-  private generateIdempotencyKey(envelope: EventEnvelope): string {
-    const raw = `${envelope.event_type}:${envelope.source}:${envelope.trace_id}:${envelope.session_id}:${envelope.timestamp}`;
-    return `blk_${createHash('sha256').update(raw).digest('hex').substring(0, 32)}`;
+  private generateIdempotencyKey(): string {
+    // Random per event. The previous key hashed event type, source, trace,
+    // session and a millisecond timestamp, so two distinct events in the same
+    // millisecond shared a key and the backend kept only the first.
+    return `blk_${randomUUID()}`;
   }
 
   private async sendImmediate(envelope: EventEnvelope): Promise<IngestResponse> {
@@ -152,42 +166,71 @@ export class EventProcessor {
     }
   }
 
-  public async flush(): Promise<IngestResponse> {
-    if (this.flushing) {
-      return { ingested: 0, log_ids: [] };
+  /**
+   * Deliver every queued event. Concurrent callers share the flush in progress.
+   * Only events the backend acknowledged are removed; on failure the rest stay
+   * queued and a BlocklogDeliveryError reports how many were delivered.
+   */
+  public flush(): Promise<IngestResponse> {
+    if (!this.inFlight) {
+      this.inFlight = this.drain().finally(() => {
+        this.inFlight = null;
+      });
     }
-    this.flushing = true;
+    return this.inFlight;
+  }
 
-    let totalIngested = 0;
+  private async drain(): Promise<IngestResponse> {
+    let delivered = 0;
     const allLogIds: string[] = [];
 
-    try {
-      while (true) {
-        const items = await this.memoryQueue.peek(this.config.batchSize);
-        if (items.length === 0) break;
+    while (true) {
+      const items = await this.memoryQueue.peek(this.config.batchSize);
+      if (items.length === 0) break;
 
-        const body = { logs: items };
-
-        try {
-          const response = await this.retryPolicy.run(() => this.transport.request<{ ingested?: number; log_ids?: string[] }>('POST', '/logs/batch', { json: body }));
-          await this.memoryQueue.dequeue(items.length);
-          await this.persistentQueue.dequeue(items.length);
-          totalIngested += response.ingested ?? 0;
-          allLogIds.push(...(response.log_ids ?? []));
-        } catch (err: any) {
-          for (const item of items) {
-            await this.dlq.add(item, err?.message || 'Batch send failed');
-          }
-          await this.memoryQueue.dequeue(items.length);
-          await this.persistentQueue.dequeue(items.length);
-          throw err;
-        }
+      let response: { ingested?: number; log_ids?: string[] };
+      try {
+        response = await this.retryPolicy.run(() =>
+          this.transport.request<{ ingested?: number; log_ids?: string[] }>('POST', '/logs/batch', {
+            json: { logs: items },
+          }),
+        );
+      } catch (err: any) {
+        throw new BlocklogDeliveryError(`Event batch was not delivered: ${err?.message || err}`, {
+          delivered,
+          pending: this.memoryQueue.length,
+          cause: err,
+        });
       }
 
-      return { ingested: totalIngested, log_ids: allLogIds };
-    } finally {
-      this.flushing = false;
+      const logIds = Array.isArray(response?.log_ids) ? response.log_ids : [];
+      if (response?.ingested !== items.length || logIds.length !== items.length) {
+        // Resending is safe: every event keeps its idempotency key.
+        throw new BlocklogDeliveryError(
+          `Backend acknowledged ${response?.ingested ?? 'no'} of ${items.length} events ` +
+            `(${logIds.length} log ids); the batch stays queued`,
+          { delivered, pending: this.memoryQueue.length },
+        );
+      }
+
+      await this.removeQueued(items);
+      delivered += items.length;
+      allLogIds.push(...logIds);
     }
+
+    return { ingested: delivered, log_ids: allLogIds };
+  }
+
+  private async removeQueued(items: EventEnvelope[]): Promise<void> {
+    await this.memoryQueue.remove(items);
+    if (this.config.persistenceEnabled) {
+      await this.persistentQueue.remove(items);
+    }
+  }
+
+  /** Undelivered events still queued in memory. */
+  public get pending(): number {
+    return this.memoryQueue.length;
   }
 
   public shutdown(): void {

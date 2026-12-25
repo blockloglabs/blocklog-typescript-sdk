@@ -178,7 +178,8 @@ export class BlocklogClient {
     payload: Record<string, unknown>,
     options?: Record<string, unknown>
   ): Promise<IngestResponse | null> {
-    const opts: Record<string, unknown> = { ...options, noAutoFlush: true };
+    // Reaching batchSize flushes; a failed delivery keeps the events queued.
+    const opts: Record<string, unknown> = { ...options };
     const currentSpan = TraceManager.currentSpan();
     if (currentSpan) {
       opts.trace_id = opts.trace_id || currentSpan.traceId;
@@ -188,38 +189,59 @@ export class BlocklogClient {
     return this.processor.processEvent(eventType, payload, opts);
   }
 
+  /**
+   * Deliver every queued event. Resolves once all are acknowledged; rejects with
+   * BlocklogDeliveryError otherwise, leaving the undelivered events queued.
+   * Concurrent calls share one flush.
+   */
   public async flush(): Promise<IngestResponse> {
-    // Flush the processor pipeline
     this.buffer.flush();
-    const result = await this.processor.flush();
-    // Clear queues — client tests verify these are called on flush
-    await Promise.all([
-      this.memoryQueue.clear(),
-      this.persistentQueue.clear(),
-      this.deadLetterQueue.clear() // Essential for the memory leak fix
-    ]);
-    return result;
+    // Queues are not cleared here: that discarded events enqueued while the
+    // flush ran and every event that failed to send.
+    return this.processor.flush();
   }
 
-  public async shutdown(): Promise<void> {
-    try {
-      await this.flush();
-    } catch {
-      // ignore
-    }
-
+  /**
+   * Stop the flush timer and deliver what is queued, waiting at most
+   * config.shutdownTimeout. Undelivered events are kept (on disk too when
+   * persistenceEnabled) and reported in the result, never discarded.
+   */
+  public async shutdown(): Promise<ShutdownResult> {
     this.processor.shutdown();
-
+    let error: unknown;
+    let timer: NodeJS.Timeout | undefined;
     try {
-      // Ensure all queues are purged on complete shutdown
-      await Promise.all([
-        this.memoryQueue.clear(),
-        this.persistentQueue.clear(),
-        this.deadLetterQueue.clear()
+      await Promise.race([
+        this.flush(),
+        new Promise((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`flush did not finish within ${this.config.shutdownTimeout}ms`)),
+            this.config.shutdownTimeout,
+          );
+          timer.unref?.();
+        }),
       ]);
-    } catch {
-      // ignore
+    } catch (err) {
+      error = err;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
+    const pending = this.processor.pending;
+    const result: ShutdownResult = {
+      ok: error === undefined && pending === 0,
+      pending,
+      rejected: this.deadLetterQueue.length,
+      persisted: this.config.persistenceEnabled && pending > 0,
+      error: error === undefined ? undefined : error instanceof Error ? error.message : String(error),
+    };
+    if (!result.ok) {
+      console.warn(
+        `[blocklog] shutdown left ${pending} undelivered event(s)` +
+          (result.persisted ? ' in the persistent queue' : ' in memory (enable persistenceEnabled to keep them)') +
+          (result.error ? `: ${result.error}` : ''),
+      );
+    }
+    return result;
   }
 
   public async health(): Promise<HealthStatus> {
@@ -232,6 +254,19 @@ export class BlocklogClient {
       transportReady: true,
     };
   }
+}
+
+/** Outcome of BlocklogClient.shutdown(). */
+export interface ShutdownResult {
+  /** Every queued event was acknowledged. */
+  ok: boolean;
+  /** Events still queued because they were not acknowledged. */
+  pending: number;
+  /** Events the backend rejected, kept in the dead-letter queue with their reason. */
+  rejected: number;
+  /** The pending events are also in the persistent queue and are resent on the next start. */
+  persisted: boolean;
+  error?: string;
 }
 
 export class BlocklogSDK extends BlocklogClient {}

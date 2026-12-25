@@ -142,7 +142,7 @@ The queue layer provides reliable event delivery:
 
 - **MemoryQueue**: In-memory queue for fast access
 - **PersistentQueue**: Disk-backed queue for durability
-- **DeadLetterQueue**: Failed event storage
+- **DeadLetterQueue**: Events the backend rejected, with the reason
 
 ```typescript
 export class MemoryQueue {
@@ -287,7 +287,7 @@ export function instrumentOpenAIAgents(): OpenAIHooks
    ↓
 8. Retry logic handles failures
    ↓
-9. Failed events go to DeadLetterQueue
+9. Undelivered events stay queued; events the backend rejects go to DeadLetterQueue
 ```
 
 ### Trace Propagation Flow
@@ -332,21 +332,19 @@ await client.event('AGENT_RUN', { data: 'test' });
 
 ```typescript
 await client.flush();
-// 1. Flush pipeline
-// 2. Flush buffer
-// 3. Flush queues
-// 4. Await transport completion
+// 1. Send queued events in batches of batchSize (one flush at a time)
+// 2. Check the acknowledgement covers every event in the batch
+// 3. Remove only acknowledged events; the rest stay queued for the next flush
 ```
 
 ### Shutdown
 
 ```typescript
 await client.shutdown();
-// 1. Flush everything
-// 2. Persist queue
-// 3. Stop timers
-// 4. Close transports
-// 5. Prevent event loss
+// 1. Stop the flush timer
+// 2. Flush, waiting at most shutdownTimeout
+// 3. Keep undelivered events (on disk with persistenceEnabled)
+// 4. Return { ok, pending, rejected, persisted, error }
 ```
 
 ### Health Check
@@ -391,7 +389,8 @@ const client = new BlocklogClient(config, dependencies);
 
 ### Error Recovery
 
-- Failed events go to DeadLetterQueue
+- Undelivered events stay queued until acknowledged
+- Events the backend rejects go to DeadLetterQueue with the reason
 - Retry with exponential backoff
 - Circuit breaker for persistent failures
 - Graceful degradation

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { BlocklogClient } from '../../src/client';
+import { acknowledgeLikeBackend } from '../helpers/backend';
 
 describe('Load Test: Burst', () => {
   let client: BlocklogClient;
@@ -72,7 +73,7 @@ describe('Load Test: Burst', () => {
 
   it('should handle burst with batching enabled', async () => {
     client = new BlocklogClient({ apiKey: 'test_key', batchSize: 500, flushInterval: 100 });
-    vi.spyOn(client.transport, 'request').mockResolvedValue({ ingested: 1, log_ids: ['1'] });
+    acknowledgeLikeBackend(client.transport);
 
     const startTime = Date.now();
 

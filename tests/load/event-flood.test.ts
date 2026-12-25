@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { BlocklogClient } from '../../src/client';
+import { acknowledgeLikeBackend } from '../helpers/backend';
 
 describe('Load Test: Event Flood', () => {
   let client: BlocklogClient;
@@ -42,7 +43,7 @@ describe('Load Test: Event Flood', () => {
 
   it('should maintain queue integrity during flood', async () => {
     client = new BlocklogClient({ apiKey: 'test_key', batchSize: 50 });
-    vi.spyOn(client.transport, 'request').mockResolvedValue({ ingested: 1, log_ids: ['1'] });
+    acknowledgeLikeBackend(client.transport);
 
     const initialQueueDepth = client.memoryQueue.length;
 
@@ -63,7 +64,7 @@ describe('Load Test: Event Flood', () => {
 
   it('should not corrupt queue during concurrent operations', async () => {
     client = new BlocklogClient({ apiKey: 'test_key', batchSize: 100 });
-    vi.spyOn(client.transport, 'request').mockResolvedValue({ ingested: 1, log_ids: ['1'] });
+    acknowledgeLikeBackend(client.transport);
 
     const operations = [];
     for (let i = 0; i < EVENT_COUNT; i++) {

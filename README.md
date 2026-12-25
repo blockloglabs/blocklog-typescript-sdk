@@ -248,16 +248,33 @@ try {
 The SDK provides lifecycle methods for proper resource management:
 
 ```typescript
-// Flush pending events
+// Deliver queued events. Rejects with BlocklogDeliveryError if any were not
+// acknowledged; those stay queued and are resent with the same idempotency keys.
 await client.flush();
 
 // Check health status
 const health = await client.health();
 console.log(health); // { healthy: true, queueDepth: 0, pendingEvents: 0, transportReady: true }
 
-// Graceful shutdown
-await client.shutdown();
+// Graceful shutdown: stops the timer and makes a final flush (bounded by shutdownTimeout)
+const result = await client.shutdown();
+if (!result.ok) {
+  // result.pending events were not delivered. They are kept, and with
+  // persistenceEnabled they are resent on the next start.
+  console.error(`Blocklog: ${result.pending} events undelivered: ${result.error}`);
+}
 ```
+
+Delivery guarantees for queued events (`enqueue`):
+
+- Every event gets a random idempotency key, so a resend is never stored twice
+  and two events never share a key.
+- An event leaves the queue only after the backend acknowledges it: the batch
+  response must report `ingested` and `log_ids` for every event sent.
+- Reaching `batchSize` triggers a flush; concurrent `flush()` calls share one.
+- At `maxQueueSize` (default 10000) undelivered events, `enqueue` throws
+  `BlocklogQueueFullError` rather than dropping events.
+- Set `persistenceEnabled: true` to keep undelivered events on disk across restarts.
 
 ## Configuration
 
@@ -269,6 +286,9 @@ const client = new BlocklogClient({
   endpoint: 'base_url',
   batchSize: 100,
   flushInterval: 5000,
+  maxQueueSize: 10000,
+  persistenceEnabled: false,
+  shutdownTimeout: 10000,
   accessToken: process.env.BLOCKLOG_ACCESS_TOKEN,
   enableSigning: true,
   debug: true,
@@ -281,6 +301,8 @@ Environment variables:
 - `BLOCKLOG_ENDPOINT` - API endpoint URL
 - `BLOCKLOG_BATCH_SIZE` - Event batch size
 - `BLOCKLOG_FLUSH_INTERVAL` - Auto-flush interval (ms)
+- `BLOCKLOG_MAX_QUEUE_SIZE` - Most undelivered events kept in memory
+- `BLOCKLOG_PERSISTENCE_ENABLED` - Keep undelivered events on disk
 - `BLOCKLOG_ENABLE_SIGNING` - Enable event signing
 - `BLOCKLOG_DEBUG` - Enable debug logging
 

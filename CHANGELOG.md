@@ -2,6 +2,31 @@
 
 All notable changes to `@blocklog/sdk` will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- Queued events could be lost. `flush()` and `shutdown()` cleared the memory,
+  persistent and dead-letter queues, discarding events that failed to send or
+  were enqueued while a flush ran. Events now leave the queue only once the
+  backend acknowledges them (`ingested` and `log_ids` match the batch).
+- Idempotency keys are random per event. Two events of the same type, trace and
+  session within one millisecond shared a key and the backend stored only one.
+- A `flush()` called while another was running returned `{ ingested: 0 }` at
+  once; it now waits for the flush in progress.
+- `enqueue` flushes when `batchSize` events are queued.
+- `persistenceEnabled: true` was ignored by config resolution.
+
+### Changed
+- `shutdown()` returns a `ShutdownResult` (`ok`, `pending`, `rejected`,
+  `persisted`, `error`) and keeps undelivered events instead of discarding them.
+  It waits at most `shutdownTimeout` (default 10 s) for the final flush.
+- A failed flush rejects with `BlocklogDeliveryError` and keeps the events
+  queued; it no longer moves them to the dead-letter queue.
+
+### Added
+- `maxQueueSize` (default 10000): `enqueue` throws `BlocklogQueueFullError`
+  when that many events are undelivered, instead of growing without bound.
+
 ## [1.1.0] - 2026-12-24
 
 ### Added

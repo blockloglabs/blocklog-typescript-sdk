@@ -8,3 +8,5 @@ export const DEFAULT_SIGNING_ALG = 'ed25519';
 export const DEFAULT_ENABLE_SIGNING = false;
 export const DEFAULT_ENABLE_COMPRESSION = false;
 export const DEFAULT_DEBUG = false;
+export const DEFAULT_MAX_QUEUE_SIZE = 10000;
+export const DEFAULT_SHUTDOWN_TIMEOUT = 10000; // 10s

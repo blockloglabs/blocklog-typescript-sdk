@@ -5,6 +5,7 @@ import { SyncTransport } from '../../src/transport/fetch';
 import { MemoryQueue } from '../../src/queue/memory';
 import { PersistentQueue } from '../../src/queue/persistent';
 import { DeadLetterQueue } from '../../src/queue/deadletter';
+import { acknowledgeLikeBackend } from '../helpers/backend';
 
 describe('BlocklogClient', () => {
   let client: BlocklogClient;
@@ -86,17 +87,21 @@ describe('BlocklogClient', () => {
       expect(bufferSpy).toHaveBeenCalled();
     });
 
-    it('should flush queues', async () => {
-      client = new BlocklogClient({ apiKey: 'test' });
-      vi.spyOn(client.transport, 'request').mockResolvedValue({ ingested: 1, log_ids: ['1'] });
+    it('should empty the queue only of acknowledged events', async () => {
+      // This test used to assert that flush() calls memoryQueue.clear() and
+      // persistentQueue.clear(). That clearing was the bug: it discarded events
+      // that failed to send and events enqueued while the flush ran (item 2.1).
+      client = new BlocklogClient({ apiKey: 'test', batchSize: 10 });
+      const clearSpy = vi.spyOn(client.memoryQueue, 'clear');
+      acknowledgeLikeBackend(client.transport);
 
-      const memoryQueueSpy = vi.spyOn(client.memoryQueue, 'clear');
-      const persistentQueueSpy = vi.spyOn(client.persistentQueue, 'clear');
-      
-      await client.flush();
-      
-      expect(memoryQueueSpy).toHaveBeenCalled();
-      expect(persistentQueueSpy).toHaveBeenCalled();
+      await client.enqueue('TEST_1', {});
+      await client.enqueue('TEST_2', {});
+      const res = await client.flush();
+
+      expect(res.ingested).toBe(2);
+      expect(client.memoryQueue.length).toBe(0);
+      expect(clearSpy).not.toHaveBeenCalled();
     });
   });
 
@@ -123,17 +128,22 @@ describe('BlocklogClient', () => {
       expect(processorSpy).toHaveBeenCalled();
     });
 
-    it('should prevent event loss by clearing queues', async () => {
+    it('should keep undelivered events and report them', async () => {
+      // This test used to assert that shutdown() clears the queues, which
+      // silently dropped every undelivered event (item 2.1).
       client = new BlocklogClient({ apiKey: 'test' });
-      vi.spyOn(client.transport, 'request').mockResolvedValue({ ingested: 1, log_ids: ['1'] });
+      vi.spyOn(client.transport, 'request').mockRejectedValue(new Error('backend down'));
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
       await client.enqueue('TEST_1', {});
-      
-      const memoryQueueSpy = vi.spyOn(client.memoryQueue, 'clear');
-      
-      await client.shutdown();
-      
-      expect(memoryQueueSpy).toHaveBeenCalled();
+      const result = await client.shutdown();
+
+      expect(result.ok).toBe(false);
+      expect(result.pending).toBe(1);
+      expect(result.error).toContain('backend down');
+      expect(client.memoryQueue.length).toBe(1);
+      expect(warn).toHaveBeenCalled();
+      warn.mockRestore();
     });
   });
 

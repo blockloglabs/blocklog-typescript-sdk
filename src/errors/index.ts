@@ -73,6 +73,29 @@ export class BlocklogCommitError extends BlocklogError {
   }
 }
 
+/** Queued events were not all acknowledged; the unacknowledged ones are still queued. */
+export class BlocklogDeliveryError extends BlocklogError {
+  public readonly delivered: number;
+  public readonly pending: number;
+  public readonly cause?: unknown;
+
+  constructor(message: string, options: { delivered: number; pending: number; cause?: unknown }) {
+    super(message);
+    this.name = 'BlocklogDeliveryError';
+    this.delivered = options.delivered;
+    this.pending = options.pending;
+    this.cause = options.cause;
+  }
+}
+
+/** The in-memory event queue reached maxQueueSize; the event was not queued. */
+export class BlocklogQueueFullError extends BlocklogError {
+  constructor(maxQueueSize: number) {
+    super(`Blocklog event queue is full (${maxQueueSize} undelivered events); the event was not queued`);
+    this.name = 'BlocklogQueueFullError';
+  }
+}
+
 // Shared error model for API clients
 export class ApiError extends BlocklogError {
   public status?: number;

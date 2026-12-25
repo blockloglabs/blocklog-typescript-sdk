@@ -124,7 +124,9 @@ describe('EventProcessor', () => {
         if (attemptCount < 2) {
           throw new Error('Batch send failed');
         }
-        return { ingested: 1, log_ids: ['test-id'] };
+        // Acknowledge both queued events: an ack for fewer events than were
+        // sent is now a delivery failure (item 2.1), not a success.
+        return { ingested: 2, log_ids: ['test-id-1', 'test-id-2'] };
       });
 
       // Queue some events
@@ -134,7 +136,8 @@ describe('EventProcessor', () => {
       const result = await processor.flush();
       
       expect(attemptCount).toBeGreaterThanOrEqual(2);
-      expect(result).toBeDefined();
+      expect(result.ingested).toBe(2);
+      expect((processor as any).memoryQueue.length).toBe(0);
     });
   });
 

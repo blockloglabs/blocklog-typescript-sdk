@@ -180,13 +180,16 @@ client.addHook((event) => {
 
 ### flush()
 
-Flush all buffered events to the API.
+Deliver every queued event. Events leave the queue only once the backend
+acknowledges them; concurrent calls share one flush.
 
 ```typescript
 flush(): Promise<IngestResponse>
 ```
 
-**Returns:** `Promise<IngestResponse>`
+**Returns:** `Promise<IngestResponse>`. Rejects with `BlocklogDeliveryError`
+(`delivered`, `pending`) when some events were not acknowledged; they stay
+queued and are resent with the same idempotency keys.
 
 **Example:**
 
@@ -196,18 +199,20 @@ await client.flush();
 
 ### shutdown()
 
-Gracefully shutdown the client, flushing all events and cleaning up resources.
+Stop the flush timer and make a final flush, waiting at most `shutdownTimeout`.
+Undelivered events are kept (on disk too with `persistenceEnabled`), never discarded.
 
 ```typescript
-shutdown(): Promise<void>
+shutdown(): Promise<ShutdownResult>
+// { ok: boolean; pending: number; rejected: number; persisted: boolean; error?: string }
 ```
 
-**Returns:** `Promise<void>`
+**Returns:** `Promise<ShutdownResult>`. `ok` is false when any event was not delivered.
 
 **Example:**
 
 ```typescript
-await client.shutdown();
+const { ok, pending } = await client.shutdown();
 ```
 
 ### health()

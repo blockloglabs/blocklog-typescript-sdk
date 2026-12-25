@@ -8,7 +8,9 @@ import {
   DEFAULT_SIGNING_ALG,
   DEFAULT_ENABLE_SIGNING,
   DEFAULT_ENABLE_COMPRESSION,
-  DEFAULT_DEBUG
+  DEFAULT_DEBUG,
+  DEFAULT_MAX_QUEUE_SIZE,
+  DEFAULT_SHUTDOWN_TIMEOUT,
 } from '../constants/defaults';
 import { validateSchema } from '../utils/validation';
 
@@ -26,6 +28,10 @@ export const BlocklogConfigSchema = z.object({
   enableSigning: z.boolean().default(DEFAULT_ENABLE_SIGNING),
   enableCompression: z.boolean().default(DEFAULT_ENABLE_COMPRESSION),
   persistenceEnabled: z.boolean().default(false),
+  /** Undelivered events kept in memory; enqueue throws BlocklogQueueFullError beyond it. */
+  maxQueueSize: z.number().int().positive().default(DEFAULT_MAX_QUEUE_SIZE),
+  /** How long shutdown() waits for the final flush, in milliseconds. */
+  shutdownTimeout: z.number().int().positive().default(DEFAULT_SHUTDOWN_TIMEOUT),
   debug: z.boolean().default(DEFAULT_DEBUG),
 
   signingKey: z.string().optional(),
@@ -100,6 +106,24 @@ export function resolveConfig(
         : process.env.BLOCKLOG_DEBUG === 'false'
         ? false
         : undefined),
+
+    // These had no environment variable and were dropped here, so
+    // persistenceEnabled: true never took effect.
+    persistenceEnabled:
+      runtimeConfig.persistenceEnabled ??
+      (process.env.BLOCKLOG_PERSISTENCE_ENABLED === 'true'
+        ? true
+        : process.env.BLOCKLOG_PERSISTENCE_ENABLED === 'false'
+        ? false
+        : undefined),
+
+    maxQueueSize:
+      runtimeConfig.maxQueueSize ??
+      (process.env.BLOCKLOG_MAX_QUEUE_SIZE
+        ? parseInt(process.env.BLOCKLOG_MAX_QUEUE_SIZE, 10)
+        : undefined),
+
+    shutdownTimeout: runtimeConfig.shutdownTimeout,
 
     signingKey:
       runtimeConfig.signingKey ??
