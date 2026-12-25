@@ -68,9 +68,11 @@ npm install @blocklog/sdk
 ```typescript
 import { BlocklogClient } from '@blocklog/sdk';
 
+// endpoint is your API base, ending in /api/v1. Omit it to use
+// BLOCKLOG_ENDPOINT, or the hosted default shown here.
 const client = new BlocklogClient({
-  apiKey: 'your-api-key',
-  endpoint: 'base_url',
+  apiKey: process.env.BLOCKLOG_API_KEY ?? '',
+  endpoint: 'https://api.blocklogsecurity.com/api/v1',
 });
 
 // Track an agent execution
@@ -286,7 +288,7 @@ Configuration can be provided via constructor or environment variables:
 ```typescript
 const client = new BlocklogClient({
   apiKey: 'your-api-key',
-  endpoint: 'base_url',
+  endpoint: 'https://api.blocklogsecurity.com/api/v1',
   batchSize: 100,
   flushInterval: 5000,
   maxQueueSize: 10000,
