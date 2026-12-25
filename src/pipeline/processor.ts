@@ -196,11 +196,20 @@ export class EventProcessor {
           }),
         );
       } catch (err: any) {
-        throw new BlocklogDeliveryError(`Event batch was not delivered: ${err?.message || err}`, {
-          delivered,
-          pending: this.memoryQueue.length,
-          cause: err,
-        });
+        if (!isRejection(err)) {
+          throw new BlocklogDeliveryError(`Event batch was not delivered: ${err?.message || err}`, {
+            delivered,
+            pending: this.memoryQueue.length,
+            cause: err,
+          });
+        }
+        // The backend refused the batch because of (at least) one event. It stores
+        // each event of a batch in turn, so some may already be stored: resend
+        // them one by one with their keys, which deduplicates those.
+        const isolated = await this.isolate(items, delivered);
+        delivered += isolated.length;
+        allLogIds.push(...isolated);
+        continue;
       }
 
       const logIds = Array.isArray(response?.log_ids) ? response.log_ids : [];
@@ -221,6 +230,45 @@ export class EventProcessor {
     return { ingested: delivered, log_ids: allLogIds };
   }
 
+  /**
+   * Send each event of a refused batch on its own. Acknowledged events are
+   * removed; an event the backend rejects goes to the dead-letter queue with
+   * the reason and is removed; any other failure stops and keeps the rest.
+   */
+  private async isolate(items: EventEnvelope[], deliveredBefore: number): Promise<string[]> {
+    const logIds: string[] = [];
+    for (const item of items) {
+      let single: { log_id?: string } | undefined;
+      try {
+        single = await this.retryPolicy.run(() =>
+          this.transport.request<{ log_id?: string }>('POST', '/logs', { json: item }),
+        );
+      } catch (err: any) {
+        if (isRejection(err)) {
+          const reason = `${err?.status ?? err?.name ?? 'rejected'}: ${err?.message || err}`;
+          await this.dlq.add(item, reason);
+          await this.removeQueued([item]);
+          await this.emitter.emit('event:rejected', { event: item, reason });
+          continue;
+        }
+        throw new BlocklogDeliveryError(`Event was not delivered: ${err?.message || err}`, {
+          delivered: deliveredBefore + logIds.length,
+          pending: this.memoryQueue.length,
+          cause: err,
+        });
+      }
+      if (!single?.log_id) {
+        throw new BlocklogDeliveryError('Backend did not acknowledge the event with a log_id; it stays queued', {
+          delivered: deliveredBefore + logIds.length,
+          pending: this.memoryQueue.length,
+        });
+      }
+      await this.removeQueued([item]);
+      logIds.push(single.log_id);
+    }
+    return logIds;
+  }
+
   private async removeQueued(items: EventEnvelope[]): Promise<void> {
     await this.memoryQueue.remove(items);
     if (this.config.persistenceEnabled) {
@@ -239,4 +287,14 @@ export class EventProcessor {
       this.flushTimer = null;
     }
   }
+}
+
+/**
+ * Errors caused by the events themselves (validation, an idempotency key
+ * already used for a different event, a body too large). Resending the same
+ * batch cannot succeed, unlike network, 5xx, 429 and authentication errors.
+ */
+function isRejection(err: any): boolean {
+  if (err?.name === 'ValidationError' || err?.name === 'ConflictError') return true;
+  return [400, 409, 413, 422].includes(err?.status);
 }

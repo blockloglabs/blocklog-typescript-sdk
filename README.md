@@ -272,6 +272,9 @@ Delivery guarantees for queued events (`enqueue`):
 - An event leaves the queue only after the backend acknowledges it: the batch
   response must report `ingested` and `log_ids` for every event sent.
 - Reaching `batchSize` triggers a flush; concurrent `flush()` calls share one.
+- When the backend rejects an event (a reused idempotency key, invalid data),
+  the batch is resent one event at a time; the rejected event goes to
+  `client.deadLetterQueue` with the reason and the others are delivered.
 - At `maxQueueSize` (default 10000) undelivered events, `enqueue` throws
   `BlocklogQueueFullError` rather than dropping events.
 - Set `persistenceEnabled: true` to keep undelivered events on disk across restarts.

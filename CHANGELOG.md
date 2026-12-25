@@ -15,6 +15,12 @@ All notable changes to `@blocklog/sdk` will be documented in this file.
   once; it now waits for the flush in progress.
 - `enqueue` flushes when `batchSize` events are queued.
 - `persistenceEnabled: true` was ignored by config resolution.
+- A batch the backend refused because of one event (409 for a reused
+  idempotency key, 400/422 validation, 413) blocked the queue. The SDK now
+  resends that batch one event at a time with the same keys: events already
+  stored deduplicate, the rejected event moves to the dead-letter queue with
+  the backend's reason (and an `event:rejected` emitter event), and the rest
+  are delivered.
 
 ### Changed
 - `shutdown()` returns a `ShutdownResult` (`ok`, `pending`, `rejected`,
