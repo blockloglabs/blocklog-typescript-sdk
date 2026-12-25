@@ -33,6 +33,24 @@ describe('ReceiptVerificationClient', () => {
     expect(verification.errors).toEqual([]);
   });
 
+  it('names fields the signature does not cover (item 2.3)', async () => {
+    const vector = await fixture();
+    const clean = await new ReceiptVerificationClient().verifyReceipt(JSON.stringify(vector.receipt), {
+      publicKey: vector.public_key,
+    });
+    expect(clean.unsignedFields).toEqual([]);
+
+    const decorated = { ...structuredClone(vector.receipt), metadata: { amount: '$1,000,000' }, created_at: '2026-12-25T00:00:00Z' };
+    const result = await new ReceiptVerificationClient().verifyReceipt(JSON.stringify(decorated), {
+      publicKey: vector.public_key,
+    });
+    expect(result.successful).toBe(true); // the signed content is untouched
+    expect(result.unsignedFields).toEqual(['created_at', 'metadata']);
+    expect(result.warnings).toContain(
+      'Not covered by the receipt signature: created_at, metadata. These values are not authenticated; do not rely on them.',
+    );
+  });
+
   it('rejects altered payloads, invalid signatures, and untrusted keys', async () => {
     const vector = await fixture();
     const altered = structuredClone(vector.receipt);

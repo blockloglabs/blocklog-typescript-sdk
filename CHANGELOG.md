@@ -32,6 +32,10 @@ All notable changes to `@blocklog/sdk` will be documented in this file.
 ### Added
 - `maxQueueSize` (default 10000): `enqueue` throws `BlocklogQueueFullError`
   when that many events are undelivered, instead of growing without bound.
+- `verifyReceipt` returns `unsignedFields`: the receipt fields present that the
+  Ed25519 signature does not cover (for example `metadata`, `created_at`,
+  `attestations`), with a warning naming them. Those values are not
+  authenticated; a receipt can verify while they have been altered.
 
 ## [1.1.0] - 2026-12-24
 

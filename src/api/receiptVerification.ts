@@ -180,7 +180,23 @@ export class ReceiptVerificationClient {
       warnings.push('Use the standalone verifier to authenticate attached transparency, witness, or counterparty evidence');
     }
 
-    return this.finish(typeof receipt.receipt_id === 'string' ? receipt.receipt_id : undefined, errors, warnings);
+    // Name what the signature leaves unauthenticated. Merkle fields are
+    // checked against the signed artifact above when verifyMerkle is on.
+    const checked = options.verifyMerkle !== false ? new Set(['merkle_root', 'merkle_proof']) : new Set<string>();
+    const unsignedFields = [...ATTACHED_FIELDS, 'attestations']
+      .filter(field => Object.hasOwn(receipt, field) && !checked.has(field))
+      .sort();
+    if (unsignedFields.length > 0) {
+      warnings.push(
+        `Not covered by the receipt signature: ${unsignedFields.join(', ')}. ` +
+          'These values are not authenticated; do not rely on them.',
+      );
+    }
+
+    return {
+      ...this.finish(typeof receipt.receipt_id === 'string' ? receipt.receipt_id : undefined, errors, warnings),
+      unsignedFields,
+    };
   }
 
   public async verifyReceiptFile(filepath: string, options: VerifyReceiptOptions = {}): Promise<ReceiptVerificationResult> {

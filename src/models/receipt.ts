@@ -19,6 +19,12 @@ export interface ReceiptVerificationResult {
   
   /** List of verification warnings */
   warnings: string[];
+
+  /**
+   * Fields present in the receipt that its signature does not cover and that
+   * this verification did not authenticate otherwise. Do not rely on them.
+   */
+  unsignedFields?: string[];
   
   /** Timestamp of verification */
   verifiedAt: string;
