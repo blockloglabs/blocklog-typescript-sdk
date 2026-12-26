@@ -5,6 +5,10 @@ All notable changes to `@blocklog/sdk` will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- With a backend that has the matching fix, `verify.log` and `verify.batch`
+  reject with `ConflictError` (409, the verification result in the message) when
+  verification ran and failed, for example on a tampered payload. They rejected
+  with `NotFoundError` (404), which looked like an unknown id.
 - Queued events could be lost. `flush()` and `shutdown()` cleared the memory,
   persistent and dead-letter queues, discarding events that failed to send or
   were enqueued while a flush ran. Events now leave the queue only once the
