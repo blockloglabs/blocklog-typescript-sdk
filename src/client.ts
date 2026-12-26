@@ -11,6 +11,8 @@ import { ContextraClient } from './api/contextra';
 import { OperationsClient } from './api/operations';
 import { ModelGatewayClient } from './api/modelGateway';
 import { ExecutionGatewayClient } from './api/executionGateway';
+import { executeCustomerAction } from './customerActions';
+import type { CustomerActionResult, ExecuteCustomerActionParams } from './customerActions';
 import { ReceiptVerificationClient } from './api/receiptVerification';
 import { EventBuffer } from './batching/buffer';
 import { SyncTransport, type RequestInterceptor, type ResponseInterceptor } from './transport/fetch';
@@ -122,6 +124,14 @@ export class BlocklogClient {
 
     this.forensics = this.replay;
     this.hitl = this.approvals;
+  }
+
+  /**
+   * Authorize, consume, run `params.run` at most once, then report the outcome.
+   * For policies in customer_executed mode; see `executeCustomerAction`.
+   */
+  public executeCustomerAction<T>(params: ExecuteCustomerActionParams<T>): Promise<CustomerActionResult<T>> {
+    return executeCustomerAction(this.executionGateway, params);
   }
 
   public setAccessToken(token: string): this {

@@ -47,6 +47,62 @@ events carry a unique idempotency key for controlled retry. See
 
 The official TypeScript SDK for Blocklog — Trust Infrastructure for AI Agents: Verifiable Execution Evidence for Consequential AI Agent Actions.
 
+## Run a protected action yourself
+
+In a Control-enabled workspace, give the action's policy **customer-executed**
+mode. Blocklog authorizes the action (with human approval when the policy asks
+for it), you run it, and you report what happened.
+
+```typescript
+import { ActionNotPerformed, BlocklogClient, CustomerActionOutcome } from '@blocklog/sdk';
+
+const client = new BlocklogClient({ apiKey: process.env.BLOCKLOG_API_KEY! });
+
+const result = await client.executeCustomerAction({
+  processor: 'payments', actionType: 'refund', amountMinor: 1250, currency: 'USD', destination: 'ch_42',
+  idempotencyKey: 'refund-order-42',          // stable for this one action
+  waitForApprovalSeconds: 300,
+  run: async ctx => {
+    // Pass ctx.idempotencyKey to your provider too, so it never acts twice.
+    const refund = await provider.refund('ch_42', 1250, { idempotencyKey: ctx.idempotencyKey });
+    if (refund.status === 'declined') throw new ActionNotPerformed('declined before any refund'); // FAILED
+    return new CustomerActionOutcome({ result: refund, externalReference: refund.id });
+  },
+});
+console.log(result.state, result.outcome, result.selfReportedRecordId);
+```
+
+- `run` is called at most once, and only by the call that consumed the
+  permission. A rerun with the same `idempotencyKey`, even after a crash,
+  returns `ALREADY_CONSUMED` without calling it.
+- A normal return is `SUCCEEDED`. Throw `ActionNotPerformed` only when the
+  action definitely did not happen (`FAILED`, or `CANCELLED` with
+  `{ cancelled: true }`). Any other error, or `timeoutSeconds` passing, is
+  `OUTCOME_UNKNOWN`.
+- If reporting fails, only the report is retried. When retries run out the
+  state is `REPORT_PENDING`, with your result and `pendingReport` to send later
+  through `client.executionGateway.reportCustomerOutcome`.
+- An action never reported is recorded as `OUTCOME_UNKNOWN` (not reported) at
+  the policy's deadline; a later report is kept and marked late.
+
+Each report produces a **self-reported record** signed by Blocklog. It proves
+what Blocklog authorized and what the customer reported. It does not prove the
+action happened, and it is not an authoritative receipt: the receipt verifier
+refuses it.
+
+```typescript
+import { trustRootsFromJwks, verifySelfReportedRecord } from '@blocklog/sdk';
+
+const record = await client.executionGateway.exportSelfReportedRecord(result.selfReportedRecordId!);
+const jwks = await (await fetch('https://api.blocklogsecurity.com/.well-known/blocklog-keys.json')).json();
+const check = verifySelfReportedRecord(record, trustRootsFromJwks(jwks));
+console.log(check.signature_status, check.authoritative, check.outcome_independently_verified); // valid false false
+```
+
+Policies in the default `adapter` mode are dispatched to a server-side adapter
+that Blocklog runs. No provider adapter ships with Blocklog today, so use
+customer-executed mode for actions you run.
+
 ## Features
 
 - **Verifiable Execution Evidence**: Capture consequential agent actions, export receipts, and independently verify them offline

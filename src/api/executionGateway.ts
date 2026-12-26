@@ -16,6 +16,11 @@
  * - POST /api/v1/execution/verify
  * - POST /api/v1/execution/consume
  * - POST /api/v1/execution/executions/{executionId}/outcome
+ * - POST /api/v1/execution/executions/{executionId}/self-reported-records
+ * - GET  /api/v1/execution/executions/{executionId}/self-reported-records
+ * - GET  /api/v1/execution/self-reported-records/{recordId}
+ * - GET  /api/v1/execution/self-reported-records/{recordId}/export
+ * - POST /api/v1/execution/self-reported-records/verify
  * - GET  /api/v1/execution/policies
  * - POST /api/v1/execution/policies
  * - GET  /api/v1/execution/receipts/{receiptId}
@@ -25,6 +30,9 @@
 import { BlocklogClient } from '../client';
 import { RetryPolicy } from '../transport/retry';
 import { ReceiptVerificationClient } from './receiptVerification';
+import type { SelfReportedVerification } from '../signing/selfReported';
+
+export type ExecutionMode = 'adapter' | 'customer_executed';
 
 const reconciliationStates = ['not_required', 'pending', 'looking_up', 'manual_review', 'resolved'] as const;
 
@@ -117,6 +125,8 @@ export interface AuthorizeResponse {
   approval_challenge: string | null;
   approval_expires_at: string | null;
   status: string;
+  /** `customer_executed`: you run the action and report its outcome. */
+  execution_mode?: ExecutionMode;
   outcome: AuthorizationOutcome;
 }
 
@@ -142,6 +152,9 @@ export interface ConsumeResponse {
   token_consumed: boolean;
   /** True when this request first consumed the execution token. */
   newly_consumed?: boolean;
+  execution_mode?: ExecutionMode;
+  /** customer_executed only: report the outcome before this time. */
+  report_deadline?: string | null;
   execution_reference: string | null;
   token_id: string | null;
   execution_id: string | null;
@@ -154,6 +167,13 @@ export interface OutcomeResponse {
   execution_id: string;
   status: string;
   completed_at: string | null;
+  execution_mode?: ExecutionMode;
+  outcome_source?: string | null;
+  reported_at?: string | null;
+  outcome_reason?: string | null;
+  /** Signed record of what Blocklog authorized and what you reported. Not a receipt. */
+  self_reported_record_id?: string | null;
+  late_report?: boolean;
   receipt: Record<string, any> | null;
   receipt_error: string | null;
 }
@@ -217,7 +237,8 @@ export interface ReceiptResponse {
  * console.log(result.outcome.risk_level);  // "MEDIUM"
  *
  * @example
- * // Verify and consume to queue dispatch
+ * // Adapter mode: verify and consume to queue dispatch. For actions you run
+ * // yourself, use a customer_executed policy and client.executeCustomerAction.
  * const verification = await client.executionGateway.verify({
  *   token: result.token!,
  *   processor: 'payment',
@@ -232,7 +253,7 @@ export interface ReceiptResponse {
  *   processor: 'payment',
  *   action_type: 'transfer'
  * });
- * // An owner/admin client can inspect the worker's progress separately.
+ * // An owner/admin client can inspect dispatch progress separately.
  * const progress = await operatorClient.executionGateway.reconciliation(verification.execution_id!);
  *
  * @example
@@ -245,6 +266,22 @@ export interface ReceiptResponse {
  * });
  * console.log(`Risk: ${risk.risk_score} (${risk.risk_level})`);
  */
+/** A signed self-reported record as stored by Blocklog. The signed document is `record`. */
+export interface SelfReportedRecordResponse {
+  record_id: string;
+  execution_id: string;
+  kind: 'OUTCOME' | 'LATE_OUTCOME';
+  outcome: string;
+  outcome_source: string;
+  late: boolean;
+  signer_key_id: string;
+  created_at: string;
+  authoritative: false;
+  outcome_independently_verified: false;
+  meaning: string;
+  record: Record<string, unknown>;
+}
+
 export interface SignedArtifact {
   canonical_payload: string;
   public_key_hex: string;
@@ -358,6 +395,8 @@ export class ExecutionGatewayClient {
     transaction_reference?: string;
     execution_reference?: string;
     enforce?: boolean;
+    /** Refused (409) if the token was issued for the other mode. */
+    execution_mode?: ExecutionMode;
   }): Promise<VerifyResponse> {
     return this.client.transport.request('POST', '/execution/verify', { json: params });
   }
@@ -365,7 +404,10 @@ export class ExecutionGatewayClient {
   /**
    * Consume an execution token - enforces one-time usage.
    *
-   * First consumption queues backend dispatch. Never repeat the provider action locally.
+   * In `adapter` mode the first consumption queues dispatch to a registered
+   * adapter. In `customer_executed` mode it only spends the permission: run the
+   * action yourself, then call `reportCustomerOutcome` before `report_deadline`.
+   * A replay returns `newly_consumed: false`; never act again on it.
    *
    * @param params - Consumption parameters
    * @returns Consumption response
@@ -376,13 +418,16 @@ export class ExecutionGatewayClient {
     action_type: string;
     execution_reference?: string;
     transaction_reference?: string;
+    /** Refused (409) if the token was issued for the other mode. */
+    execution_mode?: ExecutionMode;
   }): Promise<ConsumeResponse> {
     return this.client.transport.request('POST', '/execution/consume', { json: params });
   }
 
   /**
    * Record a tenant assertion for an eligible legacy execution.
-   * The worker owns gateway dispatch outcomes and their authenticated evidence.
+   * Adapter-mode dispatch outcomes come from the server side. For a
+   * customer_executed execution use `reportCustomerOutcome`.
    */
   async recordOutcome(
     executionId: string,
@@ -394,6 +439,8 @@ export class ExecutionGatewayClient {
       outcome_source?: string;
       evidence_refs?: string[];
       issue_receipt?: boolean;
+      external_reference?: string;
+      evidence_hash?: string;
     }
   ): Promise<OutcomeResponse> {
     return this.client.transport.request(
@@ -401,6 +448,70 @@ export class ExecutionGatewayClient {
       `/execution/executions/${encodeURIComponent(executionId)}/outcome`,
       { json: params }
     );
+  }
+
+  /**
+   * Report what happened to an action you ran in `customer_executed` mode.
+   *
+   * Report FAILED or CANCELLED only when the action definitely did not happen;
+   * if you are not sure, report OUTCOME_UNKNOWN. An identical repeat is safe; a
+   * different report for the same execution is refused with 409. The response
+   * names the signed self-reported record, which proves what Blocklog authorized
+   * and what you reported. It does not prove the action happened.
+   */
+  async reportCustomerOutcome(
+    executionId: string,
+    params: {
+      status: 'SUCCEEDED' | 'FAILED' | 'CANCELLED' | 'OUTCOME_UNKNOWN';
+      external_reference?: string;
+      evidence_hash?: string;
+      output?: Record<string, unknown> | unknown[];
+      output_hash?: string;
+      error?: Record<string, unknown> | unknown[] | string;
+    },
+  ): Promise<OutcomeResponse> {
+    if (!['SUCCEEDED', 'FAILED', 'CANCELLED', 'OUTCOME_UNKNOWN'].includes(params.status)) {
+      throw new Error('status must be one of SUCCEEDED, FAILED, CANCELLED, OUTCOME_UNKNOWN');
+    }
+    return this.client.transport.request(
+      'POST',
+      `/execution/executions/${encodeURIComponent(executionId)}/outcome`,
+      { json: { ...params, outcome_source: 'SELF_REPORTED' } },
+    );
+  }
+
+  /** Issue (or fetch, if already issued) the signed self-reported record. Idempotent. */
+  async issueSelfReportedRecord(executionId: string, kind: 'OUTCOME' | 'LATE_OUTCOME' = 'OUTCOME'): Promise<SelfReportedRecordResponse> {
+    return this.client.transport.request(
+      'POST', `/execution/executions/${encodeURIComponent(executionId)}/self-reported-records`, { json: { kind } },
+    );
+  }
+
+  async listSelfReportedRecords(executionId: string): Promise<SelfReportedRecordResponse[]> {
+    return this.retry.run(async () => this.client.transport.request(
+      'GET', `/execution/executions/${encodeURIComponent(executionId)}/self-reported-records`,
+    ));
+  }
+
+  async getSelfReportedRecord(recordId: string): Promise<SelfReportedRecordResponse> {
+    return this.retry.run(async () => this.client.transport.request(
+      'GET', `/execution/self-reported-records/${encodeURIComponent(recordId)}`,
+    ));
+  }
+
+  /** The signed record document alone, ready to store or hand to an auditor. */
+  async exportSelfReportedRecord(recordId: string): Promise<Record<string, unknown>> {
+    return this.retry.run(async () => this.client.transport.request(
+      'GET', `/execution/self-reported-records/${encodeURIComponent(recordId)}/export`,
+    ));
+  }
+
+  /**
+   * Ask Blocklog to check a record against its key registry. For an independent
+   * check use `verifySelfReportedRecord` offline with the published JWKS.
+   */
+  async verifySelfReportedRecordOnline(record: Record<string, unknown>): Promise<SelfReportedVerification> {
+    return this.client.transport.request('POST', '/execution/self-reported-records/verify', { json: { record } });
   }
 
   /**

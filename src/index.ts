@@ -21,7 +21,21 @@ export { traceTool, executeTool } from './decorators/tool';
 export { executeDecision, DecisionContext } from './decorators/decision';
 
 // Export API client classes for type annotations
-export type { ExecutionReconciliation, SignedArtifact, ModelUsageInput, ModelUsage, RuntimeStatus, RuntimeCheckpoint, RuntimeDecision } from './api/executionGateway';
+export type { ExecutionReconciliation, SignedArtifact, ModelUsageInput, ModelUsage, RuntimeStatus, RuntimeCheckpoint, RuntimeDecision, ExecutionMode, SelfReportedRecordResponse, OutcomeResponse, ConsumeResponse, AuthorizeResponse, VerifyResponse } from './api/executionGateway';
+export {
+  ActionNotPerformed, CustomerActionOutcome, executeCustomerAction, reportCustomerOutcomeWithRetry, CUSTOMER_EXECUTED,
+} from './customerActions';
+export type {
+  CustomerActionContext, CustomerActionResult, CustomerActionState, CustomerOutcomeReport, CustomerOutcomeStatus,
+  ExecuteCustomerActionParams,
+} from './customerActions';
+export {
+  verifySelfReportedRecord, trustRootsFromJwks, selfReportedSigningBytes, RECORD_TYPE as SELF_REPORTED_RECORD_TYPE,
+  MEANING as SELF_REPORTED_RECORD_MEANING,
+} from './signing/selfReported';
+export type {
+  SelfReportedVerification, SelfReportedTrustRoot, SelfReportedTrustRoots, SignatureStatus as SelfReportedSignatureStatus,
+} from './signing/selfReported';
 export * from './api/contextra';
 export * from './api/modelGateway';
 export { VerifyClient } from './api/verify';

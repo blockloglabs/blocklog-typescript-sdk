@@ -142,6 +142,14 @@ export class ReceiptVerificationClient {
       return this.finish(undefined, [error instanceof Error ? error.message : 'Receipt JSON is malformed']);
     }
 
+    if (Object.hasOwn(receipt, 'record_type')) {
+      // Receipts carry no record_type; a self-reported record is never a receipt.
+      return this.finish(undefined, [
+        `This is a ${String(receipt.record_type)} self-reported record, not an authoritative receipt; ` +
+          'verify it with verifySelfReportedRecord',
+      ]);
+    }
+
     const errors: string[] = [];
     const warnings: string[] = [];
     const version = receipt.version ?? receipt.schema_version;

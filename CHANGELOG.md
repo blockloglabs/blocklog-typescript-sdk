@@ -4,6 +4,26 @@ All notable changes to `@blocklog/sdk` will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Customer-executed actions: `client.executeCustomerAction({ run, idempotencyKey, ... })`
+  authorizes, waits for or returns a pending approval, consumes the permission,
+  runs `run` at most once and reports the outcome. Errors and timeouts are
+  reported as `OUTCOME_UNKNOWN`; `ActionNotPerformed` reports `FAILED` or
+  `CANCELLED`. A failed report is retried without rerunning `run`, otherwise
+  the result is `REPORT_PENDING`.
+- `executionGateway.reportCustomerOutcome`, `issueSelfReportedRecord`,
+  `listSelfReportedRecords`, `getSelfReportedRecord`, `exportSelfReportedRecord`
+  and `verifySelfReportedRecordOnline`; `execution_mode` on `verify` and
+  `consume`; `external_reference` and `evidence_hash` on `recordOutcome`; new
+  response fields (`execution_mode`, `report_deadline`, `self_reported_record_id`, ...).
+- `verifySelfReportedRecord` and `trustRootsFromJwks`: offline verification of
+  `blocklog-self-reported-record/1.0`, checked against the shared
+  cross-language vectors. Results always say `authoritative: false` and
+  `outcome_independently_verified: false`.
+
+### Changed
+- `ReceiptVerificationClient` rejects a self-reported record by name.
+
 ### Fixed
 - With a backend that has the matching fix, `verify.log` and `verify.batch`
   reject with `ConflictError` (409, the verification result in the message) when
