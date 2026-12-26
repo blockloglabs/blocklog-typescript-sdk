@@ -4,6 +4,27 @@ All notable changes to `@blocklog/sdk` will be documented in this file.
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-26
+
+### Upgrading from 1.x
+- `shutdown()` now resolves to a `ShutdownResult`. Check `ok` and `pending`:
+  undelivered events are kept (and persisted when persistence is on) instead of
+  being dropped. It waits at most `shutdownTimeout` (default 10 s).
+- A failed `flush()` rejects with `BlocklogDeliveryError` and keeps the events
+  queued. Catch it where you call `flush()`; events no longer move to the
+  dead-letter queue on a transport failure.
+- `enqueue` throws `BlocklogQueueFullError` once `maxQueueSize` (default 10000)
+  events are undelivered. Raise the limit or flush more often.
+- `verify.log` and `verify.batch` reject with `ConflictError` (409) when
+  verification ran and failed; `NotFoundError` now means only an unknown id.
+- `verifyReceipt` results gain `unsignedFields`; treat those receipt fields as
+  unauthenticated.
+- No adapter ships. For a policy you run yourself, use `executeCustomerAction`;
+  the records it produces are self-reported and never authoritative receipts.
+- 1.1.0 changes also apply if you are coming from 1.0.x: the default API base is
+  `https://api.blocklogsecurity.com`, and `decisions.update`, `replay.verify` and
+  `replay.replay` are deprecated.
+
 ### Added
 - Customer-executed actions: `client.executeCustomerAction({ run, idempotencyKey, ... })`
   authorizes, waits for or returns a pending approval, consumes the permission,
